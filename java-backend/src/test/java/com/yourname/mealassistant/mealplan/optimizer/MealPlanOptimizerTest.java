@@ -34,7 +34,12 @@ class MealPlanOptimizerTest {
     }
 
     private static MealPlanOptimizer.PlanLayout oneDay() {
-        return new MealPlanOptimizer.PlanLayout(List.of(DAY), BLD, 1.0, 1);
+        return new MealPlanOptimizer.PlanLayout(List.of(DAY), List.of(BLD), 1.0, 1);
+    }
+
+    private static MealPlanOptimizer.PlanLayout layout(List<LocalDate> dates, List<List<String>> mealsByDay,
+                                                       int batch) {
+        return new MealPlanOptimizer.PlanLayout(dates, mealsByDay, 1.0, batch);
     }
 
     // ---- selectPlan ----
@@ -102,9 +107,9 @@ class MealPlanOptimizerTest {
                 cand(6, 545, 22, 5, "2.00"),
                 cand(7, 515, 22, 5, "2.00"));
 
-        MealPlanOptimizer.PlanLayout layout = new MealPlanOptimizer.PlanLayout(
+        MealPlanOptimizer.PlanLayout layout = layout(
                 List.of(LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 2), LocalDate.of(2026, 9, 3)),
-                BLD, 1.0, 3);
+                List.of(BLD, BLD, BLD), 3);
 
         MealPlanOptimizer.PlanResult result = optimizer.selectPlan(candidates,
                 new MealPlanOptimizer.PlanConstraints(1600.0, 60.0, 15.0, new BigDecimal("100")), layout);
@@ -124,6 +129,134 @@ class MealPlanOptimizerTest {
         // and the three meal types use three different recipes
         assertThat(result.assignments().stream()
                 .map(a -> a.candidate().recipe().getId()).distinct()).hasSize(3);
+    }
+
+    @Test
+    void selectPlan_sparseGrid_fillsOnlyTheMealsEachDayAsksFor() {
+        List<MealPlanOptimizer.RecipeCandidate> candidates = List.of(
+                cand(1, 500, 20, 5, "2.00"),
+                cand(2, 550, 25, 6, "2.50"),
+                cand(3, 520, 22, 5, "2.20"),
+                cand(4, 510, 21, 5, "2.10"),
+                cand(5, 505, 20, 5, "2.05"));
+
+        MealPlanOptimizer.PlanLayout layout = layout(
+                List.of(DAY, DAY.plusDays(1)),
+                List.of(List.of("BREAKFAST", "LUNCH", "DINNER"), List.of("BREAKFAST", "LUNCH")),
+                1);
+
+        MealPlanOptimizer.PlanResult result = optimizer.selectPlan(candidates, constraints(), layout);
+
+        assertThat(result.assignments()).hasSize(5); // 3 + 2
+        assertThat(result.assignments().stream()
+                .filter(a -> a.date().equals(DAY.plusDays(1)))
+                .map(MealPlanOptimizer.SlotAssignment::mealType))
+                .containsExactlyInAnyOrder("BREAKFAST", "LUNCH");
+    }
+
+    @Test
+    void selectPlan_treatSlot_onlyAssignsARecipeUnderTheCalorieCap() {
+        List<MealPlanOptimizer.RecipeCandidate> candidates = List.of(
+                cand(1, 600, 30, 8, "3.00"),
+                cand(2, 580, 28, 7, "2.80"),
+                cand(3, 150, 8, 3, "1.00"));   // the only treat-sized one
+
+        MealPlanOptimizer.PlanLayout layout = layout(
+                List.of(DAY),
+                List.of(List.of("BREAKFAST", "LUNCH", "DINNER", "TREAT")),
+                1);
+
+        MealPlanOptimizer.PlanResult result = optimizer.selectPlan(candidates, constraints(), layout);
+
+        Long treatRecipe = result.assignments().stream()
+                .filter(a -> a.mealType().equals("TREAT"))
+                .map(a -> a.candidate().recipe().getId())
+                .findFirst().orElseThrow();
+        assertThat(treatRecipe).isEqualTo(3L);
+    }
+
+    @Test
+    void selectPlan_treatSlot_noRecipeUnderTheCap_warnsAndLeavesItUnfilled() {
+        List<MealPlanOptimizer.RecipeCandidate> candidates = List.of(
+                cand(1, 600, 30, 8, "3.00"),
+                cand(2, 580, 28, 7, "2.80"),
+                cand(3, 560, 26, 6, "2.60"));
+
+        MealPlanOptimizer.PlanLayout layout = layout(
+                List.of(DAY),
+                List.of(List.of("BREAKFAST", "LUNCH", "TREAT")),
+                1);
+
+        MealPlanOptimizer.PlanResult result = optimizer.selectPlan(candidates, constraints(), layout);
+
+        assertThat(result.assignments()).extracting(MealPlanOptimizer.SlotAssignment::mealType)
+                .containsExactlyInAnyOrder("BREAKFAST", "LUNCH");
+        assertThat(result.warnings()).anyMatch(w -> w.contains("fill TREAT"));
+    }
+
+    @Test
+    void selectPlan_batchDoesNotSpanADayThatOmitsTheMeal() {
+        List<MealPlanOptimizer.RecipeCandidate> candidates = List.of(
+                cand(1, 520, 22, 5, "2.00"),
+                cand(2, 525, 22, 5, "2.00"),
+                cand(3, 530, 22, 5, "2.00"),
+                cand(4, 535, 22, 5, "2.00"),
+                cand(5, 540, 22, 5, "2.00"),
+                cand(6, 515, 22, 5, "2.00"),
+                cand(7, 545, 22, 5, "2.00"));
+
+        // the middle day has no DINNER
+        MealPlanOptimizer.PlanLayout layout = layout(
+                List.of(DAY, DAY.plusDays(1), DAY.plusDays(2)),
+                List.of(List.of("BREAKFAST", "LUNCH", "DINNER"),
+                        List.of("BREAKFAST", "LUNCH"),
+                        List.of("BREAKFAST", "LUNCH", "DINNER")),
+                3);
+
+        MealPlanOptimizer.PlanResult result = optimizer.selectPlan(candidates,
+                new MealPlanOptimizer.PlanConstraints(1600.0, 60.0, 15.0, new BigDecimal("100")), layout);
+
+        List<Long> dinnerRecipes = result.assignments().stream()
+                .filter(a -> a.mealType().equals("DINNER"))
+                .map(a -> a.candidate().recipe().getId())
+                .toList();
+        assertThat(dinnerRecipes).hasSize(2);                              // day 0 and day 2 only
+        assertThat(dinnerRecipes.get(0)).isNotEqualTo(dinnerRecipes.get(1)); // the batch broke at the gap
+    }
+
+    @Test
+    void selectPlan_dayThatSkipsMeals_isJudgedAgainstAProportionallySmallerTarget_soNoSpuriousWarning() {
+        // daily target 2000; BREAKFAST + LUNCH only = 0.1875 + 0.375 = 0.5625 of the day => ~1125 kcal.
+        List<MealPlanOptimizer.RecipeCandidate> candidates = List.of(
+                cand(1, 380, 20, 6, "1.50"),
+                cand(2, 720, 40, 11, "3.00"));
+
+        MealPlanOptimizer.PlanLayout layout = layout(
+                List.of(DAY), List.of(List.of("BREAKFAST", "LUNCH")), 1);
+
+        MealPlanOptimizer.PlanResult result = optimizer.selectPlan(candidates,
+                new MealPlanOptimizer.PlanConstraints(2000.0, 100.0, 30.0, new BigDecimal("50")), layout);
+
+        assertThat(result.assignments()).hasSize(2);
+        assertThat(result.warnings()).isEmpty(); // 1100 kcal is inside the scaled band [1025, 1225]
+    }
+
+    @Test
+    void selectPlan_fullDefaultDay_stillJudgedAgainstTheFullDailyTarget() {
+        // B + L + D + TREAT = fraction 1.0, so ~1050 kcal is well below the full-2000 band and warns.
+        List<MealPlanOptimizer.RecipeCandidate> candidates = List.of(
+                cand(1, 300, 12, 3, "1.00"),
+                cand(2, 300, 12, 3, "1.00"),
+                cand(3, 300, 12, 3, "1.00"),
+                cand(4, 150, 4, 1, "0.50"));
+
+        MealPlanOptimizer.PlanLayout layout = layout(
+                List.of(DAY), List.of(List.of("BREAKFAST", "LUNCH", "DINNER", "TREAT")), 1);
+
+        MealPlanOptimizer.PlanResult result = optimizer.selectPlan(candidates,
+                new MealPlanOptimizer.PlanConstraints(2000.0, 100.0, 30.0, new BigDecimal("50")), layout);
+
+        assertThat(result.warnings()).anyMatch(w -> w.contains("below the calorie band"));
     }
 
     // ---- selectReplacement ----

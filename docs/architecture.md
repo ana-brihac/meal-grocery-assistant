@@ -166,11 +166,23 @@ uses it to build its `missingPrices` notification.
 (`RecipeRepository.findAll`), attach per-recipe nutrition (`NutritionService.computeRecipeNutrition`,
 which is the cache-or-fetch path without writing log rows) and estimated cost
 (`IngredientPriceService`), snapshot the current `UserPreference` targets + budget onto a
-`meal_plan` row, and hand a `RecipeCandidate` list to `MealPlanOptimizer.selectPlan`. The optimizer
-fills the slot grid (BREAKFAST/LUNCH/DINNER × N days by default) with a weighted-score greedy pass,
-one meal type at a time so meal-prep batches can forward-fill consecutive same-meal days. Hard
-rules: a day's calories must sum within ±100 kcal of `dailyCalorieTarget` and cost-complete spend
-must stay under `weeklyBudget`; soft: each day should clear ~90% of the protein/fiber targets.
+`meal_plan` row, and hand a `RecipeCandidate` list to `MealPlanOptimizer.selectPlan`. The layout is
+either uniform (`days` + `mealTypes`, default 7 × `[BREAKFAST, LUNCH, DINNER, TREAT]`) or per-day
+(`dayPlans` — a `{dayIndex, meals}` list that lets a day skip a meal or vary the set; wins over the
+flat fields). `MealPlanService.buildLayout` normalises both into a parallel `dates` /
+`mealTypesByDay` pair. The optimizer fills this (possibly sparse) grid with a weighted-score greedy
+pass, one meal type at a time so meal-prep batches forward-fill consecutive same-meal days (a batch
+never spans a day that omits the meal). `TREAT` columns are filled first and only accept a recipe
+under `MealPlanOptimizer.TREAT_MAX_CALORIES` (200 kcal) — otherwise a treat is an ordinary slot for
+the band and macro floors. Hard rules: a day's calories must sum within ±100 kcal of that day's
+scaled target and cost-complete spend must stay under `weeklyBudget`; soft: each day should clear
+~90% of that day's scaled protein/fiber targets. The **scale** is `MealPlanOptimizer.
+MEAL_CALORIE_FRACTION` — a reference split of the daily target across meal types (B : TREAT : L : D
+= 300 : 100 : 600 : 600, normalised): a day's target = the daily target times the sum of its
+present meals' fractions, so a full B/L/D/TREAT day is unchanged (1.0) and a day that skips dinner
+is judged against ~62% of it instead of tripping a spurious "below band" warning. The scorer also
+nudges each slot toward its own fraction (light breakfast, bigger dinner). A meal type outside the
+reference split counts as `UNLISTED_MEAL_FRACTION` (0.25).
 Anything that can't be satisfied is returned anyway with `warnings` and `costIncomplete` /
 `nutritionIncomplete` flags. Slots persist as `meal_plan_slot` rows with their contribution
 snapshot. `replaceSlot` swaps one slot for a fitting alternative (and marks any existing grocery

@@ -9,7 +9,7 @@ mvn test
 
 All tests are JUnit 5 + Mockito with no Spring context (fast, no Postgres needed) — except
 `ApiErrorMappingTest`, a single `@WebMvcTest` slice that verifies the real HTTP error status
-codes. `mvn test` runs 196 tests.
+codes. `mvn test` runs 208 tests.
 
 **What's actually covered:**
 
@@ -34,12 +34,16 @@ codes. `mvn test` runs 196 tests.
   and asserts `logged_at` is an ISO-8601 string, not the numeric array a plain `WebClient` would
   emit (which `ml-service` rejects `422`); the last asserts the 5-second timeout fires when the
   server hangs (so this class takes ~5s to run).
-- `MealPlanOptimizerTest` (8 tests) — pure, no Spring. Every slot filled with distinct recipes and
+- `MealPlanOptimizerTest` (14 tests) — pure, no Spring. Every slot filled with distinct recipes and
   no warnings when a day is in band; weekly-budget cutoff skips an unaffordable recipe; a day that
   can't reach the calorie band comes back with a warning; empty candidates → empty plan + warnings;
   `mealPrepBatchSize=3` reuses one recipe across three consecutive same-meal slots;
   `selectReplacement` picks in-room / not-excluded, falls back to closest + warning, throws when
-  every candidate is excluded.
+  every candidate is excluded. Plus: a sparse grid fills only each day's requested meals; a `TREAT`
+  slot only takes a sub-200-kcal recipe (and warns + stays empty when none exists); a meal-prep
+  batch breaks at a day that omits the meal; a day that skips meals is judged against a
+  proportionally smaller calorie target (no spurious "below band"), while a full B/L/D/TREAT day
+  still uses the full target.
 - `IngredientPriceServiceTest` (15 tests) — receipt upsert: new row defaults to `PER_ITEM`/RECEIPT,
   name normalized before lookup, unchanged price doesn't touch change-tracking, changed price
   records `previousPrice` + `priceChangedAt`, a receipt upsert doesn't clobber a manual
@@ -63,8 +67,9 @@ codes. `mvn test` runs 196 tests.
   `items`-not-array, non-numeric quantity aborting mid-loop, bare fence not stripped, ...).
 - `UserPreferenceServiceTest` — defaults fallback, single-row upsert, null-safe `mealPrepBatchSize`.
 - `MealPlanServiceTest` — orchestration only (candidate build, target snapshot, layout defaults +
-  overrides, slot persistence, `replaceSlot`, `selectForWeek`); the algorithm stays
-  `MealPlanOptimizerTest`'s job.
+  flat `days`/`mealTypes` overrides + per-day `dayPlans` incl. its `400` validation, slot
+  persistence, `replaceSlot` incl. the TREAT calorie-cap pool filter, `selectForWeek`); the
+  algorithm stays `MealPlanOptimizerTest`'s job.
 - `NutritionServiceTest` `getDailyBreakdown` cases — zero-log days, range bounds, null macros,
   recipe-name cache, rows `getSummary` filters out.
 - `GroceryListServiceTest` persistence cases — delete-then-insert ordering, exact persisted row

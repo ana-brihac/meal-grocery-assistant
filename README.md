@@ -83,7 +83,7 @@ docs/           Architecture and setup notes
 | `/api/recipes/{id}` | GET / PUT | Fetch / edit a recipe (PUT replaces the ingredient list wholesale) |
 | `/api/prices` | GET / POST | List the ingredient price catalog / add a price manually (`itemName`, `price`, `pricingMode` `PER_ITEM`\|`PER_KG`, optional `gramsPerItem`) |
 | `/api/prices/from-photo` | POST (multipart `file`) | OCR a shelf price tag and add it to the catalog |
-| `/api/mealplan/generate` | POST (`weekStartDate`, optional `days` / `mealTypes` / `servingsPerMeal`) | Generate a plan for the week that fits the stored targets and budget |
+| `/api/mealplan/generate` | POST (`weekStartDate`, optional `days` / `mealTypes` / `servingsPerMeal`, or `dayPlans` for a per-day layout) | Generate a plan for the week that fits the stored targets and budget |
 | `/api/mealplan` | GET | Plan history, newest first |
 | `/api/mealplan/{id}` | GET | One plan with its slots |
 | `/api/mealplan/{id}/slots/{slotId}/replace` | POST | Swap one meal for another that still fits the rest of the plan |
@@ -94,16 +94,26 @@ docs/           Architecture and setup notes
 
 ## Meal planning
 
-`POST /api/mealplan/generate` builds a week of slots (breakfast / lunch / dinner by default) from
-the recipe pool. `MealPlanOptimizer` picks recipes so each day's calories land within ±100 kcal of
-`dailyCalorieTarget`, each day clears ~90% of the protein and fiber targets, and the whole plan
-stays under `weeklyBudget`. Per-recipe nutrition comes from `NutritionService` (USDA-backed, with a
-Gemini fallback for ingredients USDA can't match); per-recipe cost comes from the `ingredient_price`
-catalog. Where a figure can't be resolved the plan is returned anyway, flagged
-`nutritionIncomplete` / `costIncomplete`, with warnings listing which days are off.
+`POST /api/mealplan/generate` builds a week of slots — breakfast / lunch / dinner / a healthy
+**treat** by default — from the recipe pool. `MealPlanOptimizer` picks recipes so each day's
+calories land within ±100 kcal of `dailyCalorieTarget`, each day clears ~90% of the protein and
+fiber targets, and the whole plan stays under `weeklyBudget`. Per-recipe nutrition comes from
+`NutritionService` (USDA-backed, with a Gemini fallback for ingredients USDA can't match);
+per-recipe cost comes from the `ingredient_price` catalog. Where a figure can't be resolved the
+plan is returned anyway, flagged `nutritionIncomplete` / `costIncomplete`, with warnings listing
+which days are off.
+
+The layout is customisable. `days` + `mealTypes` set a uniform grid; `dayPlans` — a list of
+`{dayIndex, meals}` — sets it per day, so you can drop dinner on a restaurant night or run a
+different set on the weekend. When a day skips a meal, its calorie/protein/fiber targets scale down
+with it (via a reference split — breakfast : treat : lunch : dinner ≈ 300 : 100 : 600 : 600), so a
+partial day is judged fairly instead of always warning "below target"; a full day is unchanged. The
+treat is an ordinary slot for that maths, except its recipe must come in under 200 kcal
+(`MealPlanOptimizer.TREAT_MAX_CALORIES`).
 
 Set `mealPrepBatchSize` (via `PUT /api/preferences`) to 2 or 3 to let one cooked recipe cover that
-many consecutive same-meal-type slots — cook once, eat it a few times.
+many consecutive same-meal-type slots — cook once, eat it a few times. A batch never carries across
+a day that skips that meal.
 
 `POST /api/grocerylist/generate` then turns a chosen plan into a shopping list: it sums every
 ingredient across the plan's recipes, drops anything already in inventory (name match only — no

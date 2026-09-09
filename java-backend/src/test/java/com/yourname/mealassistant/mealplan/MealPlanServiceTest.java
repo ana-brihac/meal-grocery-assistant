@@ -275,7 +275,7 @@ class MealPlanServiceTest {
     // ================= generatePlan: layout =================
 
     @Test
-    void generatePlan_defaultLayout_isSevenConsecutiveDaysAndBreakfastLunchDinner() {
+    void generatePlan_defaultLayout_isSevenConsecutiveDaysAndBreakfastLunchDinnerTreat() {
         when(userPreferenceService.getPreferences()).thenReturn(prefs(2000.0, 100.0, 30.0, "50", 1));
         when(recipeRepository.findAll()).thenReturn(List.of());
         when(mealPlanOptimizer.selectPlan(anyList(), any(), any()))
@@ -290,7 +290,9 @@ class MealPlanServiceTest {
         assertThat(layout.getValue().dates()).containsExactly(
                 WEEK, WEEK.plusDays(1), WEEK.plusDays(2), WEEK.plusDays(3),
                 WEEK.plusDays(4), WEEK.plusDays(5), WEEK.plusDays(6));
-        assertThat(layout.getValue().mealTypes()).containsExactly("BREAKFAST", "LUNCH", "DINNER");
+        assertThat(layout.getValue().mealTypesByDay()).hasSize(7);
+        assertThat(layout.getValue().mealTypesByDay())
+                .allSatisfy(m -> assertThat(m).containsExactly("BREAKFAST", "LUNCH", "DINNER", "TREAT"));
         assertThat(layout.getValue().servingsPerMeal()).isEqualTo(1.0);
     }
 
@@ -305,13 +307,14 @@ class MealPlanServiceTest {
                 .thenReturn(new MealPlanOptimizer.PlanResult(List.of(), List.of()));
         stubPlanPersistence(1L);
 
-        service.generatePlan(new MealPlanRequest(WEEK, 2, List.of("BRUNCH", "SUPPER"), 2.0));
+        service.generatePlan(new MealPlanRequest(WEEK, 2, List.of("brunch", "supper"), 2.0));
 
         ArgumentCaptor<MealPlanOptimizer.PlanLayout> layout =
                 ArgumentCaptor.forClass(MealPlanOptimizer.PlanLayout.class);
         verify(mealPlanOptimizer).selectPlan(anyList(), any(), layout.capture());
         assertThat(layout.getValue().dates()).containsExactly(WEEK, WEEK.plusDays(1));
-        assertThat(layout.getValue().mealTypes()).containsExactly("BRUNCH", "SUPPER");
+        assertThat(layout.getValue().mealTypesByDay()).containsExactly(
+                List.of("BRUNCH", "SUPPER"), List.of("BRUNCH", "SUPPER")); // input is upper-cased
         assertThat(layout.getValue().servingsPerMeal()).isEqualTo(2.0);
         verify(nutritionService).computeRecipeNutrition(1L, 2.0);
         verify(ingredientPriceService).estimateIngredientCost("flour", 200.0); // 100 g * 2 servings
@@ -331,7 +334,8 @@ class MealPlanServiceTest {
                 ArgumentCaptor.forClass(MealPlanOptimizer.PlanLayout.class);
         verify(mealPlanOptimizer).selectPlan(anyList(), any(), layout.capture());
         assertThat(layout.getValue().dates()).hasSize(7);
-        assertThat(layout.getValue().mealTypes()).containsExactly("BREAKFAST", "LUNCH", "DINNER");
+        assertThat(layout.getValue().mealTypesByDay())
+                .allSatisfy(m -> assertThat(m).containsExactly("BREAKFAST", "LUNCH", "DINNER", "TREAT"));
         assertThat(layout.getValue().servingsPerMeal()).isEqualTo(1.0);
     }
 
@@ -355,6 +359,71 @@ class MealPlanServiceTest {
                 ArgumentCaptor.forClass(MealPlanOptimizer.PlanLayout.class);
         verify(mealPlanOptimizer, times(3)).selectPlan(anyList(), any(), layout.capture());
         assertThat(layout.getAllValues()).extracting(l -> l.maxBatchSize()).containsExactly(3, 1, 1);
+    }
+
+    @Test
+    void generatePlan_dayPlans_buildASparseLayoutSortedByDayIndex_withMealNamesUpperCased() {
+        when(userPreferenceService.getPreferences()).thenReturn(prefs(2000.0, 100.0, 30.0, "50", 1));
+        when(recipeRepository.findAll()).thenReturn(List.of());
+        when(mealPlanOptimizer.selectPlan(anyList(), any(), any()))
+                .thenReturn(new MealPlanOptimizer.PlanResult(List.of(), List.of()));
+        stubPlanPersistence(1L);
+
+        service.generatePlan(new MealPlanRequest(WEEK, null, null, null, List.of(
+                new MealPlanRequest.DayPlan(2, List.of("breakfast", "lunch")),
+                new MealPlanRequest.DayPlan(0, List.of("BREAKFAST", "LUNCH", "DINNER", "TREAT")))));
+
+        ArgumentCaptor<MealPlanOptimizer.PlanLayout> layout =
+                ArgumentCaptor.forClass(MealPlanOptimizer.PlanLayout.class);
+        verify(mealPlanOptimizer).selectPlan(anyList(), any(), layout.capture());
+        assertThat(layout.getValue().dates()).containsExactly(WEEK, WEEK.plusDays(2));
+        assertThat(layout.getValue().mealTypesByDay()).containsExactly(
+                List.of("BREAKFAST", "LUNCH", "DINNER", "TREAT"),
+                List.of("BREAKFAST", "LUNCH"));
+    }
+
+    @Test
+    void generatePlan_dayPlans_winOverTheFlatDaysAndMealTypesFields() {
+        when(userPreferenceService.getPreferences()).thenReturn(prefs(2000.0, 100.0, 30.0, "50", 1));
+        when(recipeRepository.findAll()).thenReturn(List.of());
+        when(mealPlanOptimizer.selectPlan(anyList(), any(), any()))
+                .thenReturn(new MealPlanOptimizer.PlanResult(List.of(), List.of()));
+        stubPlanPersistence(1L);
+
+        service.generatePlan(new MealPlanRequest(WEEK, 7, List.of("SUPPER"), 1.0, List.of(
+                new MealPlanRequest.DayPlan(0, List.of("BREAKFAST")))));
+
+        ArgumentCaptor<MealPlanOptimizer.PlanLayout> layout =
+                ArgumentCaptor.forClass(MealPlanOptimizer.PlanLayout.class);
+        verify(mealPlanOptimizer).selectPlan(anyList(), any(), layout.capture());
+        assertThat(layout.getValue().dates()).containsExactly(WEEK);
+        assertThat(layout.getValue().mealTypesByDay()).containsExactly(List.of("BREAKFAST"));
+    }
+
+    @Test
+    void generatePlan_dayPlans_negativeOrNullDayIndex_throwsBadRequest_andPersistsNothing() {
+        assertThatThrownBy(() -> service.generatePlan(new MealPlanRequest(WEEK, null, null, null,
+                List.of(new MealPlanRequest.DayPlan(-1, List.of("BREAKFAST"))))))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.generatePlan(new MealPlanRequest(WEEK, null, null, null,
+                List.of(new MealPlanRequest.DayPlan(null, List.of("BREAKFAST"))))))
+                .isInstanceOf(BadRequestException.class);
+        verify(mealPlanRepository, never()).save(any());
+    }
+
+    @Test
+    void generatePlan_dayPlans_duplicateDayIndex_throwsBadRequest() {
+        assertThatThrownBy(() -> service.generatePlan(new MealPlanRequest(WEEK, null, null, null, List.of(
+                new MealPlanRequest.DayPlan(1, List.of("BREAKFAST")),
+                new MealPlanRequest.DayPlan(1, List.of("LUNCH"))))))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void generatePlan_dayPlans_dayWithNoUsableMeals_throwsBadRequest() {
+        assertThatThrownBy(() -> service.generatePlan(new MealPlanRequest(WEEK, null, null, null,
+                List.of(new MealPlanRequest.DayPlan(0, List.of("   "))))))
+                .isInstanceOf(BadRequestException.class);
     }
 
     // ================= generatePlan: slot persistence + response =================
@@ -666,6 +735,33 @@ class MealPlanServiceTest {
         verify(mealPlanOptimizer).selectReplacement(cands.capture(), sc.capture());
         assertThat(cands.getValue()).extracting(c -> c.recipe().getId()).containsExactly(3L);
         assertThat(sc.getValue().excludeRecipeIds()).contains(7L);
+    }
+
+    @Test
+    void replaceSlot_treatSlot_filtersTheCandidatePoolToUnderTheCalorieCap() {
+        MealPlan plan = planWithSnapshots(1L, WEEK, 2000.0, 100.0, 30.0, "50");
+        MealPlanSlot target = slotRow(10L, 1L, LocalDate.of(2026, 9, 4), "TREAT", 1L, 150.0, "1.00");
+        MealPlanSlot other = slotRow(11L, 1L, LocalDate.of(2026, 9, 4), "DINNER", 2L, 700.0, "6.00");
+        when(mealPlanRepository.findById(1L)).thenReturn(Optional.of(plan));
+        when(mealPlanSlotRepository.findByMealPlanId(1L)).thenReturn(List.of(target, other));
+        when(recipeRepository.findAll()).thenReturn(List.of(recipe(3, "R3"), recipe(4, "R4")));
+        when(nutritionService.computeRecipeNutrition(3L, 1.0)).thenReturn(new RecipeNutrition(180, 6, 3, true));
+        when(nutritionService.computeRecipeNutrition(4L, 1.0)).thenReturn(new RecipeNutrition(600, 30, 8, true)); // over the cap
+        when(recipeIngredientRepository.findByRecipeId(3L)).thenReturn(List.of(ing("yogurt", 120.0)));
+        when(recipeIngredientRepository.findByRecipeId(4L)).thenReturn(List.of(ing("pasta", 200.0)));
+        when(ingredientPriceService.estimateIngredientCost("yogurt", 120.0)).thenReturn(Optional.of(new BigDecimal("0.80")));
+        when(ingredientPriceService.estimateIngredientCost("pasta", 200.0)).thenReturn(Optional.of(new BigDecimal("1.20")));
+        when(mealPlanOptimizer.selectReplacement(anyList(), any())).thenReturn(
+                new MealPlanOptimizer.SlotResult(cand(recipe(3, "R3"), 180, 6, 3, "0.80", true, true), List.of()));
+        when(groceryListRepository.findByMealPlanId(1L)).thenReturn(List.of());
+        when(recipeRepository.findById(3L)).thenReturn(Optional.of(recipe(3, "R3")));
+        when(recipeRepository.findById(2L)).thenReturn(Optional.of(recipe(2, "R2")));
+
+        service.replaceSlot(1L, 10L, null);
+
+        ArgumentCaptor<List<MealPlanOptimizer.RecipeCandidate>> cands = listCaptor();
+        verify(mealPlanOptimizer).selectReplacement(cands.capture(), any());
+        assertThat(cands.getValue()).extracting(c -> c.recipe().getId()).containsExactly(3L); // R4 dropped
     }
 
     // ================= selectForWeek =================

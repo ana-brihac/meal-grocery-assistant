@@ -1,5 +1,19 @@
 # Known issues / TODOs
 
+## Recently fixed (2026-09-10)
+
+- **Meal-plan customisation.** `POST /api/mealplan/generate` takes an optional per-day `dayPlans`
+  layout (skip a meal on one day / vary day to day); `TREAT` is a default 4th meal with a
+  sub-200-kcal recipe cap; per-meal-type calorie proportions
+  (`MealPlanOptimizer.MEAL_CALORIE_FRACTION`) scale a day's calorie/macro targets to the meals it
+  actually has, so a day that skips a meal isn't wrongly flagged "below target". See
+  `docs/architecture.md` and `HANDOFF.md` (2026-09-10).
+- **Optimizer could silently drop a slot.** `selectPlan`'s batch-fill loop applied its
+  calorie-ceiling guard to the pick's *own* slot (`k == 0`), so a least-bad fallback recipe that
+  overshot a tight day was rejected and the slot left empty — contradicting the documented
+  "closest-fit + warning, never a hard failure" rule. The guard now only limits forward batch
+  fill (`k > 0`).
+
 ## Recently fixed (2026-09-03)
 
 - **Full stack is containerized.** `ml-service/Dockerfile` and `java-backend/Dockerfile` are real
@@ -149,10 +163,14 @@ passing while the real thing is broken) can easily recur:
 ### Meal planning / grocery lists / pricing
 
 - **The optimizer's scoring weights are untuned.** `MealPlanOptimizer.W_CALORIE / W_PROTEIN /
-  W_FIBER / W_COST` and `MIN_MACRO_FRACTION` (0.90) are hand-picked constants, never validated
-  against real recipe data. The greedy fill is single-pass with no local-repair — infeasible days
-  come back with a warning rather than a better arrangement. Good enough to demo; revisit with a
-  real recipe set.
+  W_FIBER / W_COST`, `MIN_MACRO_FRACTION` (0.90), `TREAT_MAX_CALORIES` (200), and the
+  `MEAL_CALORIE_FRACTION` split (B:TREAT:L:D ≈ 300:100:600:600) are hand-picked constants, never
+  validated against real recipe data — and none are exposed as `UserPreference`. The greedy fill is
+  single-pass with no local-repair — infeasible days come back with a warning rather than a better
+  arrangement. Good enough to demo; revisit with a real recipe set.
+- **Protein/fiber floors scale by the *calorie* profile fraction.** For a `TREAT`-only day (or any
+  day heavy on low-protein slots) the scaled protein/fiber floor may be unrealistically low. Only
+  bites contrived layouts; a real "skip dinner" day (breakfast + lunch) scales sensibly.
 - **A thin recipe pool starves slot replacement.** `replaceSlot` / `selectForWeek` exclude every
   recipe already in the plan, so with N recipes and a 21-slot plan only N−21 candidates remain for
   a swap. Small `recipes.csv` → frequent "No alternative recipe available" warnings.

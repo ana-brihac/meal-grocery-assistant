@@ -17,11 +17,14 @@ On top of that:
   to the default ingredient-count ordering if `ml-service` is unavailable.
 - **Ingredient prices** — a price catalog fed by receipt uploads, manual entry
   (`POST /api/prices`), or an OCR'd shelf price-tag photo (`POST /api/prices/from-photo`).
-- **Meal plans** — `POST /api/mealplan/generate` builds a week of slots so each day's calories land
-  within ±100 kcal of the target, protein/fiber clear ~90% of target, and the whole plan stays
-  under the weekly budget. Plans are persisted; you can browse history, swap a single meal, and
-  reuse a past plan for a new week. `mealPrepBatchSize` (a preference) lets one cooked recipe cover
-  2–3 consecutive same-meal slots.
+- **Meal plans** — `POST /api/mealplan/generate` builds a week of slots (breakfast / lunch / dinner
+  / a sub-200-kcal healthy treat by default) so each day's calories land within ±100 kcal of the
+  target, protein/fiber clear ~90% of target, and the whole plan stays under the weekly budget. The
+  layout is customisable: `days` + `mealTypes` for a uniform grid, or `dayPlans`
+  (`[{dayIndex, meals}]`) to skip a meal on one day / vary it day to day. Plans are persisted; you
+  can browse history, swap a single meal, and reuse a past plan for a new week. `mealPrepBatchSize`
+  (a preference) lets one cooked recipe cover 2–3 consecutive same-meal slots (never across a day
+  that skips that meal).
 - **Grocery lists** — `POST /api/grocerylist/generate` turns a chosen plan into a shopping list:
   aggregate its ingredients, drop what's already in inventory, price the rest. Ingredients with no
   usable price are still listed and named in the response's `missingPrices` (with a `reason`:
@@ -122,6 +125,31 @@ recommendation service.
 | [`docs/third-party-integrations.md`](docs/third-party-integrations.md) | USDA FoodData Central and Gemini — endpoints, config, known rough edges |
 | [`docs/known-issues.md`](docs/known-issues.md) | Open issues, recently-fixed bugs worth knowing about, TODOs |
 | [`docs/ml-service.md`](docs/ml-service.md) | The Python `ml-service` — the recommendation endpoint, how it's called, how to run it |
+
+## Recent changes (2026-09-10)
+
+- **Meal-plan layout is customisable per day.** `POST /api/mealplan/generate` now takes an
+  optional `dayPlans` — `[{dayIndex (0-based), meals: [...] }]` — alongside the flat
+  `days` + `mealTypes`. When present it wins; when absent the flat form is expanded into the same
+  per-day structure (`MealPlanService.buildLayout`). Use it to skip a meal on one day (restaurant
+  night) or vary the set day to day. `400` on a null/negative or duplicate `dayIndex`, or a day
+  with no meals. Meal names are case-insensitive.
+- **A daily "healthy treat" slot.** `TREAT` is now the 4th meal in the default set
+  (`BREAKFAST, LUNCH, DINNER, TREAT`). It's an ordinary slot for the calorie band + macro floors,
+  except its recipe must come in under `MealPlanOptimizer.TREAT_MAX_CALORIES` (200 kcal); treat
+  columns are filled first so the light-recipe pool isn't eaten by the main meals.
+- **Per-meal-type calorie proportions.** `MealPlanOptimizer.MEAL_CALORIE_FRACTION` (B : TREAT :
+  L : D ≈ 300 : 100 : 600 : 600, normalised) scales a day's calorie / protein / fiber targets to
+  the meals it actually has — a full day is unchanged (1.0), a day that skips dinner is judged
+  against ~62% instead of always warning "below target". The scorer also aims each slot at its own
+  share (light breakfast, bigger dinner). Applied in `selectPlan`, `dayWithinTargets`,
+  `reoptimiseSlot`, `worstSlot`.
+- **Optimizer batch-fill fix.** The chosen recipe (including a least-bad fallback that overshoots
+  a tight day) is now always placed in its own slot — the calorie-ceiling guard only limits how
+  far a meal-prep batch forward-fills, never the pick's own slot. Previously a fallback could be
+  silently dropped, leaving a slot empty.
+- **`mvn test` is now 208** (`+12`: per-day layout validation, treat cap, sparse grid, batch
+  gap-break, proportional-target scaling); `pytest` still 16.
 
 ## Recent changes (2026-09-08)
 

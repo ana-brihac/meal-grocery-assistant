@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -43,8 +44,12 @@ import java.util.stream.Collectors;
 public class MealPlanService {
 
     private static final int DEFAULT_DAYS = 7;
-    private static final List<String> DEFAULT_MEAL_TYPES = List.of("BREAKFAST", "LUNCH", "DINNER");
+    private static final List<String> DEFAULT_MEAL_TYPES = List.of("BREAKFAST", "LUNCH", "DINNER", "TREAT");
     private static final double DEFAULT_SERVINGS = 1.0;
+
+    // Canonical display order for persisting a generated plan's slots (the optimizer fills
+    // treat columns first; this keeps the stored order sane). Unknown meal types sort last.
+    private static final List<String> MEAL_TYPE_ORDER = List.of("BREAKFAST", "LUNCH", "DINNER", "TREAT");
 
     private final RecipeRepository recipeRepository;
     private final RecipeIngredientRepository recipeIngredientRepository;
@@ -77,22 +82,19 @@ public class MealPlanService {
     }
 
     // Decided: candidate pool = ALL recipes; the optimizer filters. Targets + budget
-    // are snapshot onto the plan row. Default layout is BREAKFAST/LUNCH/DINNER x 7 days from
-    // weekStartDate; the request may override days / mealTypes / servingsPerMeal.
+    // are snapshot onto the plan row. Default layout is BREAKFAST/LUNCH/DINNER/TREAT x 7 days
+    // from weekStartDate; the request may override that with `days` + `mealTypes` (uniform) or
+    // `dayPlans` (a per-day {dayIndex, meals} list — skip a meal on one day, vary day to day).
     public MealPlanResponse generatePlan(MealPlanRequest request) {
         if (request == null || request.weekStartDate() == null) {
             throw new BadRequestException("weekStartDate is required");
         }
-        int days = request.days() != null && request.days() > 0 ? request.days() : DEFAULT_DAYS;
-        List<String> mealTypes = request.mealTypes() != null && !request.mealTypes().isEmpty()
-                ? request.mealTypes() : DEFAULT_MEAL_TYPES;
         double servings = request.servingsPerMeal() != null && request.servingsPerMeal() > 0
                 ? request.servingsPerMeal() : DEFAULT_SERVINGS;
 
         List<LocalDate> dates = new ArrayList<>();
-        for (int i = 0; i < days; i++) {
-            dates.add(request.weekStartDate().plusDays(i));
-        }
+        List<List<String>> mealsByDay = new ArrayList<>();
+        buildLayout(request, dates, mealsByDay);
 
         UserPreference prefs = userPreferenceService.getPreferences();
         int batchSize = prefs.getMealPrepBatchSize() == null ? 1 : Math.max(1, prefs.getMealPrepBatchSize());
@@ -102,7 +104,7 @@ public class MealPlanService {
                 candidates,
                 new MealPlanOptimizer.PlanConstraints(prefs.getCalories(), prefs.getProtein(),
                         prefs.getFiber(), prefs.getWeeklyBudget()),
-                new MealPlanOptimizer.PlanLayout(dates, mealTypes, servings, batchSize));
+                new MealPlanOptimizer.PlanLayout(dates, mealsByDay, servings, batchSize));
 
         MealPlan plan = new MealPlan();
         plan.setWeekStartDate(request.weekStartDate());
@@ -113,13 +115,73 @@ public class MealPlanService {
         plan.setWeeklyBudgetSnapshot(prefs.getWeeklyBudget());
         plan = mealPlanRepository.save(plan);
 
+        List<MealPlanOptimizer.SlotAssignment> ordered = result.assignments().stream()
+                .sorted(Comparator
+                        .comparing(MealPlanOptimizer.SlotAssignment::date,
+                                Comparator.nullsLast(Comparator.<LocalDate>naturalOrder()))
+                        .thenComparingInt(a -> mealTypeRank(a.mealType())))
+                .toList();
+
         List<MealPlanSlot> slots = new ArrayList<>();
-        for (MealPlanOptimizer.SlotAssignment a : result.assignments()) {
+        for (MealPlanOptimizer.SlotAssignment a : ordered) {
             slots.add(newSlot(plan.getId(), a.date(), a.mealType(), servings, a.candidate()));
         }
         slots = mealPlanSlotRepository.saveAll(slots);
 
         return toResponse(plan, slots, result.warnings());
+    }
+
+    // Fills `dates` and `mealsByDay` (parallel lists) from the request: the per-day `dayPlans`
+    // form when present, otherwise the flat `days` + `mealTypes` form expanded to one entry per
+    // day. Meal-type names are trimmed + upper-cased so "TREAT" matching is reliable.
+    private void buildLayout(MealPlanRequest request, List<LocalDate> dates, List<List<String>> mealsByDay) {
+        LocalDate week = request.weekStartDate();
+
+        if (request.dayPlans() != null && !request.dayPlans().isEmpty()) {
+            Set<Integer> seen = new HashSet<>();
+            List<MealPlanRequest.DayPlan> ordered = request.dayPlans().stream()
+                    .sorted(Comparator.comparingInt(
+                            (MealPlanRequest.DayPlan dp) -> dp.dayIndex() == null ? Integer.MAX_VALUE : dp.dayIndex()))
+                    .toList();
+            for (MealPlanRequest.DayPlan dp : ordered) {
+                if (dp.dayIndex() == null || dp.dayIndex() < 0) {
+                    throw new BadRequestException("dayPlans: each entry needs a dayIndex >= 0");
+                }
+                if (!seen.add(dp.dayIndex())) {
+                    throw new BadRequestException("dayPlans: duplicate dayIndex " + dp.dayIndex());
+                }
+                List<String> meals = normaliseMeals(dp.meals());
+                if (meals.isEmpty()) {
+                    throw new BadRequestException("dayPlans: day " + dp.dayIndex() + " has no meals");
+                }
+                dates.add(week.plusDays(dp.dayIndex()));
+                mealsByDay.add(meals);
+            }
+            return;
+        }
+
+        int days = request.days() != null && request.days() > 0 ? request.days() : DEFAULT_DAYS;
+        List<String> mealTypes = request.mealTypes() != null && !request.mealTypes().isEmpty()
+                ? normaliseMeals(request.mealTypes()) : DEFAULT_MEAL_TYPES;
+        for (int i = 0; i < days; i++) {
+            dates.add(week.plusDays(i));
+            mealsByDay.add(mealTypes);
+        }
+    }
+
+    private static List<String> normaliseMeals(List<String> raw) {
+        if (raw == null) return List.of();
+        return raw.stream()
+                .filter(Objects::nonNull)
+                .map(s -> s.trim().toUpperCase(Locale.ROOT))
+                .filter(s -> !s.isEmpty())
+                .distinct()
+                .toList();
+    }
+
+    private static int mealTypeRank(String mealType) {
+        int i = MEAL_TYPE_ORDER.indexOf(mealType == null ? "" : mealType.toUpperCase(Locale.ROOT));
+        return i < 0 ? MEAL_TYPE_ORDER.size() : i;
     }
 
     public List<MealPlanResponse> getHistory() {
@@ -242,7 +304,13 @@ public class MealPlanService {
                 .filter(Objects::nonNull)
                 .mapToDouble(Double::doubleValue)
                 .sum();
-        double calTarget = plan.getCalorieTargetSnapshot() == null ? 0.0 : plan.getCalorieTargetSnapshot();
+        // scale the day's calorie target to the meals present on this slot's day
+        double dayFraction = MealPlanOptimizer.dayCalorieFraction(allSlots.stream()
+                .filter(s -> Objects.equals(s.getSlotDate(), slot.getSlotDate()))
+                .map(MealPlanSlot::getMealType)
+                .toList());
+        double calTarget = (plan.getCalorieTargetSnapshot() == null ? 0.0 : plan.getCalorieTargetSnapshot())
+                * dayFraction;
         double low = calTarget - MealPlanOptimizer.CALORIE_TOLERANCE_KCAL - sameDayOtherCalories;
         double high = calTarget + MealPlanOptimizer.CALORIE_TOLERANCE_KCAL - sameDayOtherCalories;
 
@@ -260,6 +328,12 @@ public class MealPlanService {
         allSlots.forEach(s -> exclude.add(s.getRecipeId()));
 
         List<MealPlanOptimizer.RecipeCandidate> candidates = buildCandidates(exclude, servings);
+        if (MealPlanOptimizer.MEAL_TYPE_TREAT.equalsIgnoreCase(slot.getMealType())) {
+            candidates = candidates.stream()
+                    .filter(c -> c.estimatedCalories() == null
+                            || c.estimatedCalories() <= MealPlanOptimizer.TREAT_MAX_CALORIES)
+                    .toList();
+        }
         if (candidates.isEmpty()) {
             return List.of("No alternative recipe available for the " + slot.getMealType()
                     + " slot on " + slot.getSlotDate() + ".");
@@ -327,26 +401,32 @@ public class MealPlanService {
         double cal = sum(daySlots, MealPlanSlot::getEstimatedCalories);
         double protein = sum(daySlots, MealPlanSlot::getEstimatedProtein);
         double fiber = sum(daySlots, MealPlanSlot::getEstimatedFiber);
+        double frac = MealPlanOptimizer.dayCalorieFraction(
+                daySlots.stream().map(MealPlanSlot::getMealType).toList());
 
         Double ct = plan.getCalorieTargetSnapshot();
-        if (ct != null && ct > 0 && (cal < ct - MealPlanOptimizer.CALORIE_TOLERANCE_KCAL
-                || cal > ct + MealPlanOptimizer.CALORIE_TOLERANCE_KCAL)) {
-            return false;
+        if (ct != null && ct > 0) {
+            double target = ct * frac;
+            if (cal < target - MealPlanOptimizer.CALORIE_TOLERANCE_KCAL
+                    || cal > target + MealPlanOptimizer.CALORIE_TOLERANCE_KCAL) {
+                return false;
+            }
         }
         Double pt = plan.getProteinTargetSnapshot();
-        if (pt != null && pt > 0 && protein < MealPlanOptimizer.MIN_MACRO_FRACTION * pt) {
+        if (pt != null && pt > 0 && protein < MealPlanOptimizer.MIN_MACRO_FRACTION * pt * frac) {
             return false;
         }
         Double ft = plan.getFiberTargetSnapshot();
-        return ft == null || ft <= 0 || fiber >= MealPlanOptimizer.MIN_MACRO_FRACTION * ft;
+        return ft == null || ft <= 0 || fiber >= MealPlanOptimizer.MIN_MACRO_FRACTION * ft * frac;
     }
 
     private MealPlanSlot worstSlot(List<MealPlanSlot> daySlots, MealPlan plan) {
-        double share = plan.getCalorieTargetSnapshot() == null ? 0.0
-                : plan.getCalorieTargetSnapshot() / Math.max(1, daySlots.size());
+        double calTarget = plan.getCalorieTargetSnapshot() == null ? 0.0 : plan.getCalorieTargetSnapshot();
         return daySlots.stream()
-                .max(Comparator.comparingDouble((MealPlanSlot s) ->
-                        Math.abs((s.getEstimatedCalories() == null ? 0.0 : s.getEstimatedCalories()) - share)))
+                .max(Comparator.comparingDouble((MealPlanSlot s) -> {
+                    double slotTarget = calTarget * MealPlanOptimizer.mealCalorieFraction(s.getMealType());
+                    return Math.abs((s.getEstimatedCalories() == null ? 0.0 : s.getEstimatedCalories()) - slotTarget);
+                }))
                 .orElse(daySlots.get(0));
     }
 
