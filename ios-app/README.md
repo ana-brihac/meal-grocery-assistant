@@ -88,14 +88,15 @@ and the model files:
 | Errors | `APIError` (`LocalizedError`) + `ProblemDetail` in `APIClient.swift`. Status mapping 404 → `.notFound`, 400 → `.badRequest`, 502 → `.upstreamNutrition`, other non-2xx → `.server` / `.unexpectedStatus`. `errorDescription` prefers the server's `detail`, so view models can show it directly |
 | String enums | `PricingMode` (`PER_ITEM` / `PER_KG`) and `MissingPriceReason` (`NO_PRICE_ON_FILE` / `NEEDS_GRAMS_PER_ITEM`) — `String`-backed enums with an `.unknown` fallback in `init(from:)` |
 | `receipt` relation | Modeled as nested `Receipt?` (no `jackson-datatype-hibernate` + open-in-view on → Jackson serializes the lazy association, or `null`). Re-verify against a live payload in S4 |
+| Navigation (S3) | `TabView`, 5 tabs (Inventory · Nutrition · Recipes · Meal Plan · Grocery List), each its own `NavigationStack`. Receipt Upload is a `.sheet` from Inventory. `.tint(Theme.accent)`, `.preferredColorScheme(.dark)` |
+| Dependency wiring (S3) | No app-wide singleton. Each view model default-constructs its own `APIClient` via `init(api: APIClient = APIClient())`; screens own their VM as `@StateObject`. Single-tenant user id is `APIConfiguration.currentUserId` |
 
 ### Still open (later subphases)
 
 | Tag | Where | Subphase |
 |---|---|---|
-| `TODO(navigation)` | `MealGroceryAssistantApp.swift` | S3 |
 | `TODO(auth)` | `APIClient.makeSession()` | if/when auth is added |
-| `TODO(ownership)` / `TODO(concurrency)` | every view model (`@MainActor` already applied) | per feature vertical, S4+ |
+| Per-screen UI + `.task` loads | every `Views/*.swift` (placeholder body today) | S4+ feature verticals |
 | `TODO(image type)` / `TODO(camera integration)` | `ReceiptUploadViewModel.swift`, `ReceiptUploadView.swift` | S9 |
 | `NSCameraUsageDescription` copy | project build settings | S9 |
 

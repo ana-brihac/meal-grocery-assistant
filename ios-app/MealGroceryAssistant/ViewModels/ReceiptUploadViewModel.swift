@@ -7,11 +7,11 @@ import Combine
 // endpoint, webhook, or polling. So this screen can only confirm "uploaded",
 // not "parsed N items".
 //
-// TODO(image type): the picked image will most likely be a `UIImage` (from
+// Ownership (S3): per-screen `@StateObject` in ReceiptUploadView (a sheet from
+// InventoryView); APIClient injected via init.
+// TODO(image type) (S9): the picked image will most likely be a `UIImage` (from
 // PhotosPicker / UIImagePickerController / VisionKit). Decide where the
-// UIImage -> Data (JPEG/PNG) conversion happens — here or in the view — and keep
-// this file importing only what it needs.
-// TODO(concurrency): `@MainActor` recommended.
+// UIImage -> Data (JPEG/PNG) conversion happens — here or in the view.
 
 @MainActor
 final class ReceiptUploadViewModel: ObservableObject {
@@ -26,7 +26,11 @@ final class ReceiptUploadViewModel: ObservableObject {
     @Published var uploadConfirmation: String?   // the 202 plain-text message on success
     @Published var errorMessage: String?
 
-    // TODO: hold an APIClient.
+    private let api: APIClient
+
+    init(api: APIClient = APIClient()) {
+        self.api = api
+    }
 
     // MARK: - Actions
 

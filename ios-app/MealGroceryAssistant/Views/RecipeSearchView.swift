@@ -12,7 +12,12 @@ import SwiftUI
 //       `createRecipe(_:)`, `updateRecipe(id:_:)`.
 
 struct RecipeSearchView: View {
+    @StateObject private var viewModel = RecipeSearchViewModel()
+
     var body: some View {
         Text("RecipeSearchView — TODO")
+            .foregroundStyle(Theme.textSecondary)
+            .pantryDuskBackground()
+            .navigationTitle("Recipes")
     }
 }

@@ -44,6 +44,10 @@ enum APIConfiguration {
     /// Resolved base URL for the backend REST API.
     static let baseURL: URL = resolve()
 
+    /// Single-tenant: the user-scoped endpoints (nutrition summary, spending,
+    /// dashboard, nutrition log) all use this id. Revisit if auth is ever added.
+    static let currentUserId = 1
+
     /// On-device testing: set this to your Mac's LAN IP (System Settings ▸
     /// Network), with the device on the same Wi-Fi. The Simulator ignores this
     /// and uses localhost. For a real deployment, prefer setting the Info.plist

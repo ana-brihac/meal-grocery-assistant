@@ -15,9 +15,9 @@ import Combine
 //  - `missingPrices` is recomputed on every response (generate / get / check-off),
 //    so after adding a price, just refetch to see it shrink.
 //
-// TODO(concurrency): `@MainActor` recommended.
+// Ownership (S3): per-screen `@StateObject` in GroceryListView; APIClient injected via init.
 // TODO(input): the mealPlanId comes from the meal-plan screen — decide how it's
-// passed in (init param, navigation value, shared store).
+// passed in (init param, navigation value) when you build the flow in S8.
 
 @MainActor
 final class GroceryListViewModel: ObservableObject {
@@ -27,7 +27,11 @@ final class GroceryListViewModel: ObservableObject {
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
 
-    // TODO: hold an APIClient. TODO: hold the `mealPlanId` this list is for.
+    private let api: APIClient
+
+    init(api: APIClient = APIClient()) {
+        self.api = api
+    }
 
     // MARK: - Actions
 

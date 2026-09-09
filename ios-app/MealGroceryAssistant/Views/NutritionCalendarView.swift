@@ -10,7 +10,12 @@ import SwiftUI
 // TODO: load via `.task { await viewModel.loadCalendar() }`.
 
 struct NutritionCalendarView: View {
+    @StateObject private var viewModel = NutritionCalendarViewModel()
+
     var body: some View {
         Text("NutritionCalendarView — TODO")
+            .foregroundStyle(Theme.textSecondary)
+            .pantryDuskBackground()
+            .navigationTitle("Nutrition")
     }
 }

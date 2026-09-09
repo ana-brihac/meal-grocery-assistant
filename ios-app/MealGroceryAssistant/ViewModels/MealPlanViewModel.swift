@@ -14,10 +14,10 @@ import Combine
 //  - replacing a slot marks any existing grocery list for that plan `stale`.
 //  - group `slots` by `date` for the per-day view against `targets`.
 //
-// TODO(concurrency): `@MainActor` recommended.
+// Ownership (S3): per-screen `@StateObject` in MealPlanView; APIClient injected via init.
 // TODO(hand-off): "generate grocery list from this plan" belongs to
 // GroceryListViewModel — decide how the selected plan id is passed across
-// (navigation value, shared store, closure) per your navigation choice.
+// (navigation value, closure) when you build S7/S8.
 
 @MainActor
 final class MealPlanViewModel: ObservableObject {
@@ -36,7 +36,11 @@ final class MealPlanViewModel: ObservableObject {
     @Published var mealTypes: [String]?
     @Published var servingsPerMeal: Double?
 
-    // TODO: hold an APIClient.
+    private let api: APIClient
+
+    init(api: APIClient = APIClient()) {
+        self.api = api
+    }
 
     // MARK: - Actions
 

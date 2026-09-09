@@ -13,7 +13,12 @@ import SwiftUI
 //       the plan id to the grocery-list screen — see MealPlanViewModel's TODO).
 
 struct MealPlanView: View {
+    @StateObject private var viewModel = MealPlanViewModel()
+
     var body: some View {
         Text("MealPlanView — TODO")
+            .foregroundStyle(Theme.textSecondary)
+            .pantryDuskBackground()
+            .navigationTitle("Meal Plan")
     }
 }

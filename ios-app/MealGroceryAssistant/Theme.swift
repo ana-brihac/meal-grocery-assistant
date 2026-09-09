@@ -39,3 +39,13 @@ enum Theme {
     /// Categorical order for charts, macro bars, and weekday chips.
     static let categories: [Color] = [blue, purple, pink, green, yellow]
 }
+
+extension View {
+    /// Fills the available space with the Pantry Dusk ground. Handy for
+    /// placeholder screens now, and for real screens that want an explicit
+    /// full-bleed background later.
+    func pantryDuskBackground() -> some View {
+        frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.background)
+    }
+}

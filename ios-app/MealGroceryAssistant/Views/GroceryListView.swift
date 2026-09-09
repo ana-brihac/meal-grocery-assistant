@@ -9,10 +9,15 @@ import SwiftUI
 //       `stale`; and a `missingPrices` section that lets the user add a price
 //       (`addMissingPrice(_:)` -> POST /api/prices) with the list refreshing after.
 // TODO: load via `.task { await viewModel.load(mealPlanId:) }` once the plan id
-//       is wired in.
+//       is wired in (from Meal Plan — see MealPlanView's TODO).
 
 struct GroceryListView: View {
+    @StateObject private var viewModel = GroceryListViewModel()
+
     var body: some View {
         Text("GroceryListView — TODO")
+            .foregroundStyle(Theme.textSecondary)
+            .pantryDuskBackground()
+            .navigationTitle("Grocery")
     }
 }

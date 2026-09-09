@@ -14,7 +14,7 @@ import Combine
 // results are bare `Recipe` (no ingredients); the ingredient list only comes
 // with `RecipeDetailResponse`.
 //
-// TODO(concurrency): `@MainActor` recommended.
+// Ownership (S3): per-screen `@StateObject` in RecipeSearchView; APIClient injected via init.
 
 @MainActor
 final class RecipeSearchViewModel: ObservableObject {
@@ -31,7 +31,11 @@ final class RecipeSearchViewModel: ObservableObject {
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
 
-    // TODO: hold an APIClient.
+    private let api: APIClient
+
+    init(api: APIClient = APIClient()) {
+        self.api = api
+    }
 
     // MARK: - Actions
 

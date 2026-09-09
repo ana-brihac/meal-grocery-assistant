@@ -10,9 +10,9 @@ import Combine
 //    entry per calendar day in range (zero-log days included as zero totals).
 //  - /summary takes `userId` and `from` / `to` as ISO *date-times*.
 //
-// TODO(date params): decide whether this VM holds `Date` values and formats them
-// for the API, or holds ISO strings directly. See APIClient TODO(query dates).
-// TODO(concurrency): `@MainActor` recommended.
+// Ownership (S3): per-screen `@StateObject` in NutritionCalendarView; APIClient injected.
+// This VM holds `Date` values; APIClient formats them for the query params.
+// The `userId` for /summary comes from `APIConfiguration.currentUserId`.
 
 @MainActor
 final class NutritionCalendarViewModel: ObservableObject {
@@ -28,8 +28,11 @@ final class NutritionCalendarViewModel: ObservableObject {
     @Published var startDate: Date = Date()
     @Published var endDate: Date = Date()
 
-    // TODO: hold an APIClient. TODO: decide where the `userId` for /summary comes
-    // from (hardcoded 1 for this single-user app? a preference? a constant).
+    private let api: APIClient
+
+    init(api: APIClient = APIClient()) {
+        self.api = api
+    }
 
     // MARK: - Actions
 

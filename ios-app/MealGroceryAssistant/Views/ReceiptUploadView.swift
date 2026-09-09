@@ -1,8 +1,9 @@
 import SwiftUI
 
 // Screen: pick or capture a receipt photo and upload it. Backed by ReceiptUploadViewModel.
+// Presented as a sheet from InventoryView.
 //
-// TODO(camera integration) — DECISION FOR YOU. Pick how the user supplies the image:
+// TODO(camera integration) — DECISION FOR YOU (S9). Pick how the user supplies the image:
 //   - PhotosPicker (SwiftUI, photo library only, simplest),
 //   - UIImagePickerController wrapped in UIViewControllerRepresentable
 //     (supports `.camera` — live capture),
@@ -19,7 +20,12 @@ import SwiftUI
 //       land in Inventory / Prices later — there is no progress to show).
 
 struct ReceiptUploadView: View {
+    @StateObject private var viewModel = ReceiptUploadViewModel()
+
     var body: some View {
         Text("ReceiptUploadView — TODO")
+            .foregroundStyle(Theme.textSecondary)
+            .pantryDuskBackground()
+            .navigationTitle("Scan receipt")
     }
 }

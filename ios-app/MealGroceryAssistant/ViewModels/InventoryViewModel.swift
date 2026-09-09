@@ -4,12 +4,9 @@ import Combine
 // Backs InventoryView. Screen shows the current inventory (GET /api/inventory)
 // and lets the user add an item (POST /api/inventory).
 //
-// TODO(ownership) — DECISION FOR YOU: how this is created/owned depends on the
-// navigation structure you pick in MealGroceryAssistantApp.swift
-// (per-screen @StateObject vs a shared injected store).
-// TODO(concurrency): `@MainActor` is applied (recommended, so @Published
-// mutations stay on the main thread) — revisit if you need off-main work.
-// TODO: decide whether APIClient is injected via init or a shared instance.
+// Ownership (S3): created as a per-screen `@StateObject` in InventoryView.
+// `@MainActor` keeps @Published mutations on the main thread.
+// APIClient is injected via init (default: a fresh instance); pass a fake in tests.
 
 @MainActor
 final class InventoryViewModel: ObservableObject {
@@ -22,9 +19,13 @@ final class InventoryViewModel: ObservableObject {
     // Form state for the "add item" flow.
     @Published var newItemName: String = ""
     @Published var newItemQuantity: String = ""   // TODO: string field bound to a TextField;
-                                                  // parse to the money/number type you settle on.
+                                                  // parse to Decimal (quantity) when you build the form.
 
-    // TODO: hold an APIClient (injected via init, or a shared instance).
+    private let api: APIClient
+
+    init(api: APIClient = APIClient()) {
+        self.api = api
+    }
 
     // MARK: - Actions
 
