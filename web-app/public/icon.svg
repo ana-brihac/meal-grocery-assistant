@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" role="img" aria-label="Pantry">
+  <rect width="180" height="180" rx="40" fill="#24242B"/>
+  <!-- A ticked checklist line: the app's defining action. -->
+  <rect x="38" y="46" width="30" height="30" rx="9" fill="#C4B2F0"/>
+  <path d="M45.5 61.5l5.5 5.5 10-11.5" fill="none" stroke="#2A2340" stroke-width="5.5"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="80" y="55" width="62" height="11" rx="5.5" fill="#B7B6C4"/>
+  <rect x="38" y="94" width="30" height="30" rx="9" fill="none" stroke="#4A4A57" stroke-width="5"/>
+  <rect x="80" y="103" width="62" height="11" rx="5.5" fill="#4A4A57"/>
+</svg>

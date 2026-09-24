@@ -11,6 +11,15 @@ searches/edits recipes, and generates weekly meal plans that respect the user's 
 ## Services
 
 ```
+   browser (laptop / iPhone / iPad)
+             │  :5173
+             ▼
+   ┌────────────────────┐
+   │      web-app       │  React + Vite. Serves the SPA and proxies /api,
+   │   React, :5173     │  so the browser sees one origin (no CORS anywhere).
+   └─────────┬──────────┘
+             │ /api/*
+             ▼
                     ┌─────────────────┐
    receipt image →  │   java-backend   │ ──→ Gemini (OCR)
                      │  Spring Boot 3   │
@@ -27,6 +36,10 @@ searches/edits recipes, and generates weekly meal plans that respect the user's 
                      └──────────────────┘
 ```
 
+- **web-app** — React + TypeScript SPA, the only client. Holds no business logic: it renders what
+  the backend returns and calls the same REST endpoints any client would. Its dev server (and nginx
+  in production) proxies `/api` to `java-backend`, which is why the backend has no CORS config and
+  needed no changes to support a browser client. See `web-app/README.md`.
 - **java-backend** — the only service with real functionality. Owns all HTTP endpoints and all
   persistence. See `docs/backend-api.md`.
 - **ml-service** — FastAPI, Python. Hosts `POST /recommendations`: it embeds candidate recipes and
@@ -37,9 +50,10 @@ searches/edits recipes, and generates weekly meal plans that respect the user's 
 - **Postgres** — schema is hand-written SQL in `db/init/`, applied only on first container start
   (no Flyway/Liquibase). See `docs/database.md`.
 
-All three run together with `docker compose up --build` (see `docs/setup.md`); `java-backend`
-publishes on `127.0.0.1:8080`. `docs/deployment.md` covers running this on a VM behind an nginx +
-Let's Encrypt reverse proxy.
+All four run together with `docker compose up --build` (see `docs/setup.md`); `java-backend`
+publishes on `127.0.0.1:8080` and `web-app` on `0.0.0.0:5173` (the one service a phone or tablet on
+the LAN reaches directly — never expose it on a public server). `docs/deployment.md` covers running
+this on a VM behind an nginx + Let's Encrypt reverse proxy.
 
 ## Package layout (`java-backend/src/main/java/com/yourname/mealassistant`)
 

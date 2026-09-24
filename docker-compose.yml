@@ -76,5 +76,36 @@ services:
       start_period: 45s
       retries: 10
 
+  web-app:
+    build:
+      context: ./web-app
+      # The Vite dev server, with HMR. The `prod` target (static build behind
+      # nginx) is for the VM — see docs/deployment.md.
+      target: dev
+    image: meal-grocery-assistant-web-app
+    depends_on:
+      java-backend:
+        # Not service_healthy: the dev server should come up and show a readable
+        # error even while the backend is still starting.
+        condition: service_started
+    environment:
+      # Vite proxies /api here, server-side, so the browser only ever talks to
+      # this origin — no CORS anywhere in the stack.
+      API_PROXY_TARGET: http://java-backend:8080
+    ports:
+      # 0.0.0.0 on purpose, unlike java-backend: this is the one service a phone
+      # or tablet on the same Wi-Fi needs to reach directly, at
+      # http://<your-LAN-IP>:5173. Windows will prompt for a firewall rule the
+      # first time. On a public VM, do NOT expose this — serve the `prod` target
+      # behind nginx instead (docs/deployment.md).
+      - "5173:5173"
+    volumes:
+      # Live source, so an edit on the host reloads in the browser.
+      - ./web-app:/app
+      # Anonymous volume that shadows the bind mount, keeping the image's
+      # Linux-built node_modules instead of the host's (which may not exist, or
+      # may hold Windows binaries).
+      - /app/node_modules
+
 volumes:
   pantry_pg_data:

@@ -1,5 +1,38 @@
 # Known issues / TODOs
 
+## Recently fixed (2026-09-24)
+
+- **The client is a web app now.** `ios-app/` was deleted — it needed a Mac and Xcode to build, and
+  every screen in it was still a placeholder. `web-app/` (React + TypeScript + Vite) replaces it and
+  runs on a laptop, phone, or tablet. No backend change was required: the dev server proxies `/api`,
+  so the browser sees one origin and **no CORS configuration exists anywhere in this project**. See
+  `web-app/README.md` and `HANDOFF.md` (2026-09-24).
+
+## Open — web-app
+
+- **Three screens are placeholders**: Pantry, Nutrition, Recipes. Every API-client function they
+  need is already written and typed; this is UI work, not plumbing.
+- **No frontend tests.** `tsc --noEmit` in CI is the only automated check. The DTO types are
+  hand-maintained against the Java records, so a renamed Java field is caught as a type error — but
+  nothing verifies rendering or the optimistic-toggle logic.
+- **`InventoryItem.receipt` is still unverified against a live payload.** It is typed as a nested
+  object on the assumption that Jackson walks the lazy association (no
+  `jackson-datatype-hibernate`, open-in-view on). Inherited untested from the iOS models; confirm
+  when the Pantry screen is built.
+- **Regenerating a grocery list still destroys `purchased` ticks** — the UI guards it behind a
+  confirmation, but the underlying delete-then-insert is unchanged (see the grocery-list section
+  below). A backend fix that carried ticks across a regenerate by item name would let the UI drop
+  the warning.
+- **Money is a float on the client.** Java `BigDecimal` arrives as a JSON number and lands in a
+  JS `number`; `formatMoney` rounds at display time. Fine for estimates, not for anything that
+  needs exact arithmetic.
+- **The Vite dev server is what `docker compose` runs**, including on a server if someone copies the
+  compose file up unchanged. It binds `0.0.0.0:5173` and is a development tool — `docs/deployment.md`
+  covers serving the static build behind nginx instead, but nothing enforces that.
+- **No offline support.** The checklist needs the backend reachable for every tick. A dropped
+  connection mid-shop rolls the tick back rather than queueing it; `localStorage` mirroring was
+  considered and not built.
+
 ## Recently fixed (2026-09-10)
 
 - **Meal-plan customisation.** `POST /api/mealplan/generate` takes an optional per-day `dayPlans`

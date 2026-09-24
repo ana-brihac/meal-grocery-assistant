@@ -33,6 +33,12 @@ On top of that:
 
 ## Architecture at a glance
 
+- **`web-app/`** — React + TypeScript (Vite) SPA, the only client. Runs in any browser: laptop,
+  iPhone, iPad. Its dev server proxies `/api` to `java-backend`, so the browser sees one origin and
+  there is no CORS config anywhere in the project. Responsive across three layouts (bottom tabs /
+  icon rail / sidebar) chosen by viewport width, never user-agent. Two screens are built — the
+  grocery checklist and the meal plan; Pantry, Nutrition and Recipes are placeholders. Runs on
+  `:5173`. See [`web-app/README.md`](web-app/README.md).
 - **`java-backend/`** — Spring Boot 3.3.4 (Java 21) REST API. Does essentially all the real work:
   receipts, inventory, nutrition, spending, dashboard, recipes, ingredient prices, meal plans,
   grocery lists. Runs on `:8080`.
@@ -44,12 +50,14 @@ On top of that:
 - **Postgres 16** — schema is hand-written SQL under `db/init/`, no migration tool. Runs on
   `:5432`.
 
-All three services run together with `docker compose up --build` (Postgres + `ml-service` +
-`java-backend`, health-gated startup, API keys from a repo-root `.env`). Running the backend
-directly with `mvn spring-boot:run` against `docker compose up -d postgres` is still fine for
-iterating on Java. Full VM deployment (nginx + HTTPS): [`docs/deployment.md`](docs/deployment.md).
+All four services run together with `docker compose up --build` (Postgres + `ml-service` +
+`java-backend` + `web-app`, health-gated startup, API keys from a repo-root `.env`) — then open
+**http://localhost:5173**. Running the backend directly with `mvn spring-boot:run` against
+`docker compose up -d postgres` is still fine for iterating on Java. Full VM deployment (nginx + HTTPS): [`docs/deployment.md`](docs/deployment.md).
 
 ```
+browser (:5173 web-app) → /api/* → java-backend        # same origin, so no CORS
+
 receipt image → java-backend → Gemini (OCR) → inventory_items + ingredient_price
 nutrition log → java-backend → USDA FoodData Central (cached, Gemini fallback) → nutrition_info / nutrition_log
 recipe search → java-backend → recipes / recipe_ingredients (CSV on startup, or POST/PUT /api/recipes)
@@ -69,8 +77,13 @@ Whole stack in containers:
 
 ```
 # create .env in the repo root with USDA_API_KEY and OCR_API_KEY (see .env.example / docs/setup.md)
-docker compose up --build            # Postgres + ml-service + java-backend, :8080
+docker compose up --build            # Postgres + ml-service + java-backend + web-app
 ```
+
+Then open **http://localhost:5173**. From a phone or tablet on the same Wi-Fi, use
+`http://<your-LAN-IP>:5173` — `web-app` binds `0.0.0.0` for exactly that, and Safari's
+**Share ▸ Add to Home Screen** turns it into a full-screen icon. Never expose `5173` on a public
+server; `docs/deployment.md` covers serving the static build behind nginx instead.
 
 Or run just the backend against a containerized Postgres (handy while editing Java):
 
@@ -117,6 +130,7 @@ recommendation service.
 
 | Doc | Covers |
 |---|---|
+| [`web-app/README.md`](web-app/README.md) | The React client — running it, layout, the backend behaviours that shape its UI |
 | [`docs/architecture.md`](docs/architecture.md) | Services, package layout, data flows, conventions |
 | [`docs/setup.md`](docs/setup.md) | Prerequisites, env vars, running the full stack locally |
 | [`docs/backend-api.md`](docs/backend-api.md) | Every endpoint, request/response shapes, error handling, the async receipt pipeline |
@@ -125,6 +139,32 @@ recommendation service.
 | [`docs/third-party-integrations.md`](docs/third-party-integrations.md) | USDA FoodData Central and Gemini — endpoints, config, known rough edges |
 | [`docs/known-issues.md`](docs/known-issues.md) | Open issues, recently-fixed bugs worth knowing about, TODOs |
 | [`docs/ml-service.md`](docs/ml-service.md) | The Python `ml-service` — the recommendation endpoint, how it's called, how to run it |
+
+## Recent changes (2026-09-24)
+
+- **The client is now a web app; `ios-app/` is gone.** The SwiftUI scaffold needed a Mac and Xcode
+  to build, which put it permanently out of reach. It was replaced by `web-app/` — React +
+  TypeScript + Vite — which runs in any browser on a laptop, phone, or tablet. Little was lost:
+  every iOS screen was still a placeholder. What carried over was the design work, not the code —
+  the endpoint inventory, the date/money/error decisions, and the Pantry Dusk palette. The Swift
+  originals are in git history (commits `0df3440`, `dced74c`).
+- **No backend changes were needed, and no CORS config exists.** `web-app`'s dev server (and nginx
+  in production) proxies `/api` to `java-backend`, so the browser only ever talks to one origin.
+  `java-backend` keeps its `127.0.0.1:8080` binding untouched.
+- **The grocery checklist is the first real screen** — the point of the whole app: tick items off
+  while standing in the shop. Toggles are optimistic with rollback, because every `PATCH` returns
+  the whole list and a round trip per tap is painful on supermarket signal. Regenerate sits behind
+  a confirmation that spells out the consequence, since regenerating is delete-then-insert and
+  **wipes every tick**. A minimal Meal Plan screen ships with it, because a list needs a plan id.
+- **Responsive by width, never user-agent** — bottom tab bar under 640px, icon rail to 1023px,
+  sidebar beyond. Touch-target sizing keys off `(pointer: coarse)` and hover off `(hover: hover)`,
+  so a touchscreen laptop gets both right. Safe-area insets keep the tab bar off the iPhone home
+  indicator, and a web manifest makes Add to Home Screen open it full-screen.
+- **CI gained a third job** — `npm ci`, `tsc --noEmit`, `vite build`. The typecheck is the real
+  check: the TS DTO types are hand-maintained against the Java records, so a renamed Java field
+  surfaces as a type error instead of a runtime `undefined`.
+- Still unbuilt: Pantry, Nutrition, and Recipes are placeholder screens. Every API-client function
+  they need is already written and typed — see the table at the end of `web-app/README.md`.
 
 ## Recent changes (2026-09-10)
 

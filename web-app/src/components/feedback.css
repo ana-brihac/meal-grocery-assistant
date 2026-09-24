@@ -1,0 +1,48 @@
+.feedback {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  padding: var(--space-4) 0;
+}
+
+.empty {
+  padding: var(--space-6) var(--space-5);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.empty-title {
+  font-size: var(--text-lg);
+}
+
+.empty-body {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  max-width: 42ch;
+}
+
+/* Confirmation ---------------------------------------------------------- */
+
+.confirm {
+  align-items: flex-start;
+}
+
+.confirm-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1 1 18rem;
+}
+
+.confirm-detail {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.confirm-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}

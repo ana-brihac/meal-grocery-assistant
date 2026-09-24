@@ -110,6 +110,48 @@ First run of the *service* tests is **slow** — cold `torch`/`transformers` imp
 ~80 MB model download from Hugging Face (needs network). After that it's a few seconds. CI caches
 the model under `~/.cache/huggingface` (`actions/cache`), so only the first CI run pays it.
 
+## web-app (React client)
+
+No test suite yet. `tsc --noEmit` is the real check, because the TypeScript DTO types are
+hand-maintained against the Java records — a renamed Java field shows up as a type error rather
+than a runtime `undefined`.
+
+```
+cd web-app
+npm ci
+npm run typecheck
+npm run build
+```
+
+CI runs both on every PR and on pushes to `main` / `ana-brihac/**`.
+
+### Manual verification
+
+With the stack up (`docker compose up --build`), open http://localhost:5173.
+
+1. **Reachable from a device.** `ipconfig` (Windows) for the LAN IP, then open
+   `http://<that-ip>:5173` from a phone and a tablet on the same Wi-Fi. Windows prompts once for a
+   firewall rule on 5173. In Safari, Share ▸ Add to Home Screen, then launch from the icon — it
+   should open with no browser chrome.
+2. **Responsive layout.** Drag a desktop window from narrow to wide: navigation should move bottom
+   tab bar → icon rail → sidebar, with no layout jump and no horizontal scrollbar. On a phone,
+   check the tab bar clears the home indicator and landscape isn't clipped by the notch. On a
+   tablet, check portrait, landscape, and Split View at half width.
+3. **Meal plan → grocery list.** Seed a few prices, generate a plan for a week, then "Shop this
+   plan". Tick several items.
+4. **Ticks are real, not just React state:**
+   ```
+   docker compose exec postgres psql -U postgres -d pantrydb -c 'select item_name, purchased from grocery_list_item;'
+   ```
+   Reload the page and confirm they survive.
+5. **Optimistic rollback.** `docker compose stop java-backend`, then tap a checkbox: the tick
+   should flip, then flip back, with an error shown — never stay ticked while the server disagrees.
+6. **Checklist edge cases.** `costIncomplete` shows the total as "at least"; a `missingPrices`
+   entry disappears after adding that price and hitting Refresh (no rebuild); swapping a plan slot
+   flips the stale banner on; the rebuild confirmation actually says ticks will be lost.
+7. **Keyboard.** On a laptop, tab to a row and press space — it should tick, with a visible focus
+   ring.
+
 ## Integration / manual verification
 
 There's no automated integration test suite (no Testcontainers, no `@SpringBootTest` against a real

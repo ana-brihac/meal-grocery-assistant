@@ -1,7 +1,7 @@
 # Deployment
 
-How to run the full stack (Postgres + `ml-service` + `java-backend`) on a single always-on VM,
-behind an nginx reverse proxy with HTTPS.
+How to run the full stack (Postgres + `ml-service` + `java-backend` + the `web-app` bundle) on a
+single always-on VM, behind an nginx reverse proxy with HTTPS.
 
 This guide targets the **Oracle Cloud Infrastructure (OCI) Always Free** tier because it gives you a
 genuinely always-on machine with enough RAM to run all three containers plus a
@@ -18,9 +18,12 @@ genuinely always-on machine with enough RAM to run all three containers plus a
                        ▼
              ┌───────────────────┐
              │  nginx (host)     │   TLS termination, Let's Encrypt cert
-             └─────────┬─────────┘
-                       │  proxy_pass http://127.0.0.1:8080
-                       ▼
+             └────┬─────────┬────┘
+        /  ───────┘         └────────  /api/  ──┐
+        ▼                                       ▼
+  /var/www/pantry                proxy_pass http://127.0.0.1:8080
+  (web-app static bundle)                       │
+                                                ▼
    ┌───────────────────────────────────────────────┐
    │  docker compose  (bridge network)             │
    │                                               │
@@ -36,6 +39,11 @@ genuinely always-on machine with enough RAM to run all three containers plus a
   only way in from outside is through nginx.
 - The three containers talk to each other over the compose bridge network by service name
   (`postgres`, `ml-service`, `java-backend`).
+- The app and the API share one origin (`/` and `/api/` on the same host), which is why the browser
+  never makes a cross-origin request and `java-backend` carries no CORS configuration. Keep it that
+  way when changing this config.
+- **`web-app`'s dev server (port 5173) must not be exposed on a server.** It is a development tool;
+  on the VM you serve the static build instead (see step 8).
 
 ---
 
@@ -284,16 +292,49 @@ server {
 
     client_max_body_size 15m;      # receipt / price-tag image uploads
 
+    # The web app's built assets. See "Serving the web app" below for how they
+    # get here. Any unknown path is a client-side route, not a 404.
+    root /var/www/pantry;
+    index index.html;
+
     location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # The API, on the same origin as the app — which is why the browser never
+    # makes a cross-origin request and the backend needs no CORS config.
+    location /api/ {
         proxy_pass http://127.0.0.1:8080;
         proxy_set_header Host              $host;
         proxy_set_header X-Real-IP         $remote_addr;
         proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 60s;        # USDA/Gemini lookups on a cold cache can be slow
+        proxy_read_timeout 120s;       # USDA/Gemini lookups on a cold cache can be slow
     }
 }
 ```
+
+### Serving the web app
+
+`web-app` is published on `5173` for **local development only** — do not expose that port on a
+server. On the VM, build the static bundle and let the host nginx serve it:
+
+```bash
+cd ~/meal-grocery-assistant/web-app
+docker build --target build -t pantry-web-build .
+# Copy the built assets out of the image into nginx's docroot.
+sudo mkdir -p /var/www/pantry
+docker create --name pantry-web-tmp pantry-web-build
+sudo docker cp pantry-web-tmp:/app/dist/. /var/www/pantry/
+docker rm pantry-web-tmp
+sudo chown -R www-data:www-data /var/www/pantry
+```
+
+Re-run that after every frontend change, then `sudo systemctl reload nginx`.
+
+The alternative is the `prod` Dockerfile target, which bakes the bundle into its own nginx image —
+useful if you would rather run the frontend as a container behind the host nginx than copy files
+onto the host. Its `nginx.conf` proxies `/api/` to `java-backend:8080` over the compose network.
 
 Enable it and reload:
 

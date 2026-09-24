@@ -2,10 +2,12 @@
 
 ## Prerequisites
 
-- Docker + Docker Compose (the whole stack runs in containers)
+- Docker + Docker Compose (the whole stack runs in containers, frontend included)
 - A USDA FoodData Central API key and a Gemini API key (see `docs/third-party-integrations.md`)
 - JDK 21 and Maven — only if you want to run the backend outside a container while editing Java
   (Spring Boot 3.3.4 / Java 21, see `java-backend/pom.xml`)
+- Node 22 — only if you want to run the frontend outside a container (`cd web-app && npm install &&
+  npm run dev`); the container has its own
 
 ## 1. Environment variables
 
@@ -34,11 +36,22 @@ does *not* auto-load `.env` (see the local-dev path below).
 docker compose up --build
 ```
 
-Brings up Postgres + `ml-service` + `java-backend` on the compose network, health-gated
+Brings up Postgres + `ml-service` + `java-backend` + `web-app` on the compose network, health-gated
 (`java-backend` waits for Postgres to pass `pg_isready`; it doesn't block on `ml-service`, which
 degrades gracefully). `java-backend` is published on `127.0.0.1:8080`. `ml-service` bakes the
 embedding model into its image and preloads it at startup, so the first `rankBy=mealHistory` call
 is not cold. `docker compose down` stops everything and keeps the `pantry_pg_data` volume.
+
+**Then open http://localhost:5173** — that's the app. `web-app` runs the Vite dev server and
+proxies `/api` to `java-backend` over the compose network, so the browser only ever talks to one
+origin and there is no CORS configuration anywhere in this project.
+
+To use it from a phone or tablet, open `http://<your-machine's-LAN-IP>:5173` from a device on the
+same Wi-Fi (`ipconfig` on Windows, `ip addr` on Linux, to find the IP). Unlike `java-backend`,
+`web-app` binds `0.0.0.0` precisely so this works; Windows will prompt once for a firewall rule on
+port 5173. In Safari, **Share ▸ Add to Home Screen** installs it as a full-screen icon. Do **not**
+expose port 5173 on a public server — see `docs/deployment.md` for serving the static build behind
+nginx instead.
 
 On **first** start Postgres applies every script in `db/init/` — `001_init_schema.sql` through
 `008_users_seed.sql` (`004` seeds the default preferences row `id=1`, `008` seeds the default
