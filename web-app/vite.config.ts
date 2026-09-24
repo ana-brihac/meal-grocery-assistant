@@ -5,10 +5,13 @@ import react from '@vitejs/plugin-react'
 // server-side to java-backend, so the browser never makes a cross-origin
 // request and there is no CORS configuration anywhere in this project.
 //
-// API_PROXY_TARGET is set to http://java-backend:8080 by docker-compose (service
-// name on the compose network). The localhost default covers running `npm run
-// dev` directly on the host against a published backend port.
-const proxyTarget = process.env.API_PROXY_TARGET ?? 'http://localhost:8080'
+// Two ways to run, one proxy:
+//   * In the compose stack, API_PROXY_TARGET is http://java-backend:8080 — the
+//     service name on the compose network.
+//   * Running `npm run dev` directly on the host (no Docker for the frontend),
+//     the default below points at the port docker-compose publishes, 8081.
+//     Host 8081 -> container 8080; see the comment in docker-compose.yml.
+const proxyTarget = process.env.API_PROXY_TARGET ?? 'http://localhost:8081'
 
 export default defineConfig({
   plugins: [react()],

@@ -22,7 +22,12 @@ browser chrome.
 
 ### On Windows, where Docker runs inside WSL2
 
-Two things are not obvious and will cost you an afternoon if you hit them cold.
+Day to day this is one command and a browser — `docker compose up`, then open
+**http://localhost:5173** in Windows. The whole stack lives on the WSL side, so nothing has to
+cross the boundary and WSL stays invisible.
+
+The friction only appears when something *does* cross it. Two cases will cost you an afternoon if
+you hit them cold.
 
 **Keep a WSL terminal open.** WSL2 shuts the VM down once nothing is holding it, and that stops
 every container with it. Run `docker compose up` in a WSL window you leave open rather than
@@ -57,15 +62,25 @@ and `wsl --shutdown` again.
 ("port is already allocated"). If it has `restart: always`, stopping it will not be enough — free
 the port or change the host side of the mapping in `docker-compose.yml`.
 
-### Without Docker
+### Without Docker (frontend only)
 
-Node 22+:
+Node 22+, with the backend stack still running in Docker:
 
 ```
 cd web-app
 npm install
-npm run dev          # proxies /api to http://localhost:8080 by default
+npm run dev          # proxies /api to http://localhost:8081 by default
 ```
+
+`8081` is the host port `docker-compose.yml` publishes for `java-backend` (the container still
+listens on 8080).
+
+**This does not work on Windows when Docker runs inside WSL.** `java-backend` publishes on
+`127.0.0.1:8081` — WSL's *own* loopback — which Windows cannot reach. Ports bound to `0.0.0.0`
+inside WSL (Postgres, and `web-app` itself) are reachable from Windows; loopback-only ones are not.
+Either run the frontend in the compose stack too (the default, and simplest — nothing has to cross
+the WSL boundary), or change that mapping to `8081:8080`, accepting that it exposes the API beyond
+the machine.
 
 ## How it talks to the backend
 

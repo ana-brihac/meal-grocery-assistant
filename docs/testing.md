@@ -168,7 +168,7 @@ Postgres). To verify the nutrition/spending stack actually works end-to-end, sta
 
 1. **Log a real item and sanity-check the numbers**:
    ```
-   curl -X POST http://localhost:8080/api/nutrition/log \
+   curl -X POST http://localhost:8081/api/nutrition/log \
      -H "Content-Type: application/json" \
      -d '{"userId":1,"itemName":"banana","quantityGrams":118}'
    ```
@@ -213,7 +213,7 @@ Once the CSV is in place and the app has been started against a real Postgres (s
 
 1. **Search for recipes you can fully make**:
    ```
-   curl "http://localhost:8080/api/recipes/search?ingredients=pasta&ingredients=olive+oil&ingredients=garlic&ingredients=tomatoes"
+   curl "http://localhost:8081/api/recipes/search?ingredients=pasta&ingredients=olive+oil&ingredients=garlic&ingredients=tomatoes"
    ```
    Expect only recipes whose *entire* ingredient list is covered by the given list — a recipe
    needing one ingredient not listed here should NOT appear, even if the rest match (decided match
@@ -221,7 +221,7 @@ Once the CSV is in place and the app has been started against a real Postgres (s
 
 2. **Log a recipe**:
    ```
-   curl -X POST http://localhost:8080/api/nutrition/log-recipe \
+   curl -X POST http://localhost:8081/api/nutrition/log-recipe \
      -H "Content-Type: application/json" \
      -d '{"recipeId":1,"servings":2.0}'
    ```
@@ -231,7 +231,7 @@ Once the CSV is in place and the app has been started against a real Postgres (s
 
 3. **Check the calendar view picks up the recipe link**:
    ```
-   curl "http://localhost:8080/api/nutrition/calendar?start=2026-08-01&end=2026-08-31"
+   curl "http://localhost:8081/api/nutrition/calendar?start=2026-08-01&end=2026-08-31"
    ```
    Entries from step 2 should have `recipeId`/`recipeName` populated on that day; manually-logged
    entries (via `/api/nutrition/log`) should have both `null`.
@@ -245,7 +245,7 @@ mean anything.
    "pricingMode":"PER_KG"}`, or upload a receipt.
 2. **Generate a plan**:
    ```
-   curl -X POST http://localhost:8080/api/mealplan/generate \
+   curl -X POST http://localhost:8081/api/mealplan/generate \
      -H "Content-Type: application/json" -d '{"weekStartDate":"2026-09-01"}'
    ```
    Expect a plan id, one slot per (day, meal type), per-slot calorie/protein/fiber/cost

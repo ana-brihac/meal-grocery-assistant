@@ -113,7 +113,7 @@ container image already has it baked in.
 ## Verifying the stack is up
 
 ```
-curl -X POST http://localhost:8080/api/nutrition/log \
+curl -X POST http://localhost:8081/api/nutrition/log \
   -H "Content-Type: application/json" \
   -d '{"userId":1,"itemName":"banana","quantityGrams":118}'
 ```

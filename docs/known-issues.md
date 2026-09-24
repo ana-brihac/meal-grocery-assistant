@@ -119,7 +119,8 @@
   applied by hand (see `docs/setup.md`).
 - **`java-backend` is published on loopback only.** `docker-compose.yml` now binds
   `127.0.0.1:8080:8080` instead of all interfaces — on a server the API is reached through the
-  reverse proxy (`docs/deployment.md`), and `localhost:8080` still works for local dev.
+  reverse proxy (`docs/deployment.md`). The host side is now **8081** (container still 8080) —
+  8080 collides constantly with other local containers.
 
 ## Recently fixed (2026-09-01)
 

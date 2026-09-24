@@ -66,9 +66,14 @@ services:
       USDA_API_KEY: ${USDA_API_KEY:?set USDA_API_KEY in .env (see .env.example)}
     ports:
       # Loopback only: on a server the API is reached through the reverse proxy
-      # (see docs/deployment.md), never directly. Still reachable at
-      # localhost:8080 for local development.
-      - "127.0.0.1:8080:8080"
+      # (see docs/deployment.md), never directly.
+      #
+      # Host side is 8081, not 8080: 8080 is the single most contended port on a
+      # dev machine, and one unrelated container holding it makes the whole stack
+      # fail to start with "port is already allocated". The container still
+      # listens on 8080, so nothing inside the compose network changes — only
+      # direct calls from the host use 8081.
+      - "127.0.0.1:8081:8080"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/inventory"]
       interval: 15s

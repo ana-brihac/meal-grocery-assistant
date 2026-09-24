@@ -99,7 +99,7 @@ mvn spring-boot:run
 Verify with:
 
 ```
-curl -X POST http://localhost:8080/api/nutrition/log \
+curl -X POST http://localhost:8081/api/nutrition/log \
   -H "Content-Type: application/json" \
   -d '{"userId":1,"itemName":"banana","quantityGrams":118}'
 ```
@@ -111,7 +111,7 @@ For recipes, add `java-backend/src/main/resources/data/recipes.csv` (see `Recipe
 for the column format) before starting the backend, then:
 
 ```
-curl "http://localhost:8080/api/recipes/search?ingredients=<name>&ingredients=<name>"
+curl "http://localhost:8081/api/recipes/search?ingredients=<name>&ingredients=<name>"
 ```
 
 Add `&rankBy=mealHistory` to re-rank by meal-history similarity — this needs `ml-service` running.
