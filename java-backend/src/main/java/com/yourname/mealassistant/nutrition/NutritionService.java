@@ -3,6 +3,8 @@ package com.yourname.mealassistant.nutrition;
 import com.yourname.mealassistant.common.client.NutritionAiClient;
 import com.yourname.mealassistant.common.client.NutritionApiClient;
 import com.yourname.mealassistant.common.client.dto.NutritionEstimate;
+import com.yourname.mealassistant.common.client.dto.UsdaSearchResponse;
+import com.yourname.mealassistant.common.exception.NutritionApiException;
 import com.yourname.mealassistant.common.exception.NotFoundException;
 import com.yourname.mealassistant.common.util.ItemNameNormalizer;
 import com.yourname.mealassistant.nutrition.dto.DailyNutritionSummary;
@@ -50,7 +52,26 @@ public class NutritionService {
         String normalized = ItemNameNormalizer.normalize(foodName);
         return nutritionInfoRepository.findById(normalized).orElseGet(() -> {
 
-            var searchResponse = nutritionApiClient.searchFoodByName(normalized);
+            // One unusable ingredient name must not fail the whole caller. computeRecipeNutrition
+            // runs this per ingredient across every recipe, so a single lookup blowing up used to
+            // abort an entire meal-plan generation with a 500 — e.g. USDA answers 400 for any name
+            // carrying Lucene query syntax, which real recipe data has plenty of
+            // ("bell pepper/onion", "canned chickpeas (cooked)").
+            //
+            // NutritionApiException is deliberately NOT caught: a 429 or 5xx means USDA itself is
+            // down or throttling us, which is about the request as a whole rather than this one
+            // food, and the caller should still see it as a 502.
+            UsdaSearchResponse searchResponse = null;
+            try {
+                searchResponse = nutritionApiClient.searchFoodByName(normalized);
+            } catch (NutritionApiException e) {
+                throw e;
+            } catch (RuntimeException e) {
+                // A 4xx for this name, a timeout, or a body we could not parse. Fall through to the
+                // AI estimate below, and cache whatever comes back — including a null-macro row, so
+                // a name USDA will never accept is not retried on every plan generation.
+                System.err.println("USDA lookup failed for '" + normalized + "': " + e);
+            }
 
             NutritionInfo newInfo = new NutritionInfo();
 

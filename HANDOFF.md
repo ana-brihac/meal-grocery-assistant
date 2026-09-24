@@ -148,9 +148,19 @@ recommendation service.
   every iOS screen was still a placeholder. What carried over was the design work, not the code —
   the endpoint inventory, the date/money/error decisions, and the Pantry Dusk palette. The Swift
   originals are in git history (commits `0df3440`, `dced74c`).
-- **No backend changes were needed, and no CORS config exists.** `web-app`'s dev server (and nginx
-  in production) proxies `/api` to `java-backend`, so the browser only ever talks to one origin.
-  `java-backend` keeps its `127.0.0.1:8080` binding untouched.
+- **No CORS config exists, and the backend needed no changes to serve a browser.** `web-app`'s dev
+  server (and nginx in production) proxies `/api` to `java-backend`, so the browser only ever talks
+  to one origin. `java-backend` keeps its `127.0.0.1:8080` binding untouched.
+- **One unrelated backend bug did have to be fixed**, found by actually running the stack: USDA
+  answers `400` to any ingredient name containing Lucene query syntax, and six names in
+  `recipes.csv` have a `/` or parentheses. That 400 fell through to a **500**, and with no
+  per-ingredient isolation it **failed the whole week's meal-plan generation** — so the grocery list
+  was unreachable. `NutritionApiClient.sanitizeQuery` now strips those characters from the outbound
+  query (not the cache key), and `getOrFetchNutritionInfo` isolates a per-name failure into the
+  existing Gemini-fallback path. A real USDA outage still surfaces as a 502. `mvn test` is now
+  **220** (`+12`).
+- **Verified end to end against the live stack**, not just typechecked: plan generation went from a
+  500 to a 22-slot plan, a 71-item grocery list, and a tick that persisted to Postgres.
 - **The grocery checklist is the first real screen** — the point of the whole app: tick items off
   while standing in the shop. Toggles are optimistic with rollback, because every `PATCH` returns
   the whole list and a round trip per tap is painful on supermarket signal. Regenerate sits behind

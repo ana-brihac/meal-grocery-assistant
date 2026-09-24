@@ -8,6 +8,19 @@
   so the browser sees one origin and **no CORS configuration exists anywhere in this project**. See
   `web-app/README.md` and `HANDOFF.md` (2026-09-24).
 
+- **USDA 400 on ingredient names containing query syntax — fixed.** `GET /foods/search` parses its
+  `query` as a Lucene query string, so a name like `bell pepper/onion` or
+  `canned chickpeas (cooked)` came back `400`. Six names in `recipes.csv` hit this. Two bugs
+  compounded it: `NutritionApiClient` mapped only 429/5xx to `NutritionApiException`, so a 400 fell
+  through to the generic **500** handler; and `getOrFetchNutritionInfo` had no per-ingredient
+  isolation, so one bad name **failed an entire meal-plan generation**. Now
+  `NutritionApiClient.sanitizeQuery` strips Lucene metacharacters (`/ ( ) [ ] { } : ^ " ~ * ? \ ! |
+  & +`, but not `-`, which is legitimate in food names) from the outbound query only — the cache key
+  is unchanged — and `getOrFetchNutritionInfo` catches a per-name failure and falls through to the
+  Gemini estimate, caching a null-macro row if that also fails. `NutritionApiException` still
+  propagates, so a genuine USDA outage is still a 502. Verified end to end: plan generation went
+  from a 500 to a 22-slot plan and a 71-item grocery list.
+
 ## Open — web-app
 
 - **Three screens are placeholders**: Pantry, Nutrition, Recipes. Every API-client function they
@@ -32,6 +45,24 @@
 - **No offline support.** The checklist needs the backend reachable for every tick. A dropped
   connection mid-shop rolls the tick back rather than queueing it; `localStorage` mirroring was
   considered and not built.
+
+## Open — running it on Windows + WSL2
+
+- **WSL2 stops the VM when nothing holds it open, taking every container with it.** Running
+  `docker compose up -d` from a one-shot `wsl.exe ...` call starts the stack and then loses it
+  seconds later (containers exit 143/0). Run `docker compose up` in a WSL terminal you leave open,
+  or keep some other process alive in the distro.
+- **Mirrored networking is required for phone/tablet access.** In WSL2's default NAT mode,
+  `:5173` is reachable from Windows `localhost` but invisible to other devices on the LAN. A
+  `%USERPROFILE%\.wslconfig` with `networkingMode=mirrored` fixes it, plus inbound Windows and
+  Hyper-V firewall rules for the port. See `web-app/README.md`.
+- **Port 8080 collides easily.** Any other local container publishing 8080 (a stray nginx, say)
+  makes `docker compose up` fail with "port is already allocated" — and if it has
+  `restart: always`, stopping it is not enough. Either free the port or change the host side of
+  `java-backend`'s mapping.
+- **The repo lives on `/mnt/c`.** Docker bind mounts and file watching across the Windows drive are
+  noticeably slower than the native WSL filesystem, which is why `vite.config.ts` needs
+  `watch.usePolling`.
 
 ## Recently fixed (2026-09-10)
 

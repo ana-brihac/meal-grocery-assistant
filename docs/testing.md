@@ -9,7 +9,7 @@ mvn test
 
 All tests are JUnit 5 + Mockito with no Spring context (fast, no Postgres needed) — except
 `ApiErrorMappingTest`, a single `@WebMvcTest` slice that verifies the real HTTP error status
-codes. `mvn test` runs 208 tests.
+codes. `mvn test` runs 220 tests.
 
 **What's actually covered:**
 
@@ -19,6 +19,14 @@ codes. `mvn test` runs 208 tests.
   error case), `computeRecipeNutrition` sums ingredient macros scaled by servings and flags
   `complete=false` when an ingredient has no calories, `getDailyBreakdown` populating
   `recipeId`/`recipeName`, `getSummary` totals (zero-logs case + a real multiplier calculation).
+  Plus per-ingredient failure isolation: a USDA 400 for one name falls through to the AI estimate,
+  caches a null-macro row when that fails too, and leaves `computeRecipeNutrition` returning a
+  partial total flagged `complete=false` instead of throwing — while a `NutritionApiException`
+  (USDA down or throttling) still propagates so it surfaces as a 502.
+- `NutritionApiClientTest` (8 tests) — query sanitisation only (the HTTP path needs a live USDA
+  endpoint). Every input is a real `recipes.csv` name USDA answered 400 to: slashes between
+  alternatives, parenthesised qualifiers, and the rest of the Lucene metacharacter set. Also pins
+  that hyphens survive (legitimate in food names) and that whitespace left by stripping is collapsed.
 - `SpendingServiceTest` (3 tests) — zero receipts, summing multiple receipts, skipping a receipt
   with a null `totalAmount`.
 - `RecipeServiceTest` (8 tests) — ingredients get lower-cased before querying, no-match returns an

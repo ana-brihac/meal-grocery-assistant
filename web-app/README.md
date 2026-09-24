@@ -15,11 +15,47 @@ docker compose up --build       # postgres + ml-service + java-backend + web-app
 Then open **http://localhost:5173**.
 
 To use it on your phone or tablet, find your machine's LAN IP (`ipconfig` on Windows, `ip addr` on
-Linux) and open `http://<that-ip>:5173` from a device on the same Wi-Fi. Windows will ask to allow
-port 5173 through the firewall the first time — it has to be allowed or the phone cannot connect.
+Linux) and open `http://<that-ip>:5173` from a device on the same Wi-Fi.
 
 In Safari, **Share ▸ Add to Home Screen** installs it as an icon that opens full-screen with no
 browser chrome.
+
+### On Windows, where Docker runs inside WSL2
+
+Two things are not obvious and will cost you an afternoon if you hit them cold.
+
+**Keep a WSL terminal open.** WSL2 shuts the VM down once nothing is holding it, and that stops
+every container with it. Run `docker compose up` in a WSL window you leave open rather than
+`docker compose up -d` from a one-shot `wsl.exe` call, or the stack will vanish moments later.
+
+**A phone cannot reach NAT-mode WSL.** By default WSL2 sits behind its own virtual switch, so
+`:5173` works from Windows `localhost` but is invisible to everything else on the Wi-Fi. Fix it
+once, with `%USERPROFILE%\.wslconfig`:
+
+```ini
+[wsl2]
+networkingMode=mirrored
+dnsTunneling=true
+```
+
+then `wsl --shutdown`, and allow the port through both firewalls **from an elevated PowerShell**:
+
+```powershell
+New-NetFirewallRule -DisplayName "WSL web-app 5173" -Direction Inbound `
+  -LocalPort 5173 -Protocol TCP -Action Allow
+
+# Mirrored mode routes inbound traffic through the Hyper-V firewall as well.
+New-NetFirewallHyperVRule -Name "WSL-web-app-5173" -DisplayName "WSL web-app 5173" `
+  -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' `
+  -Protocol TCP -LocalPorts 5173 -Action Allow
+```
+
+Mirrored networking needs Windows 11 22H2 (build 22621) or newer. To undo it, delete `.wslconfig`
+and `wsl --shutdown` again.
+
+**Port 8080.** Any other container publishing 8080 blocks `java-backend` from starting
+("port is already allocated"). If it has `restart: always`, stopping it will not be enough — free
+the port or change the host side of the mapping in `docker-compose.yml`.
 
 ### Without Docker
 
@@ -37,8 +73,9 @@ The dev server proxies `/api/*` to `java-backend` (`vite.config.ts`), and nginx 
 production (`nginx.conf`). The browser therefore only ever talks to one origin.
 
 That is the point: **there is no CORS configuration anywhere in this project, and the backend needed
-no changes at all.** `java-backend` stays bound to `127.0.0.1:8080` and is reached over the compose
-network by service name. Keep it that way — pointing the browser straight at `:8080` would mean
+no changes to serve a browser client.** `java-backend` stays bound to `127.0.0.1:8080` and is
+reached over the compose network by service name. (It did get one unrelated fix during this work —
+a USDA 400 that broke meal-plan generation; see `docs/known-issues.md`.) Keep it that way — pointing the browser straight at `:8080` would mean
 adding CORS config to the backend for no benefit.
 
 ## Layout
