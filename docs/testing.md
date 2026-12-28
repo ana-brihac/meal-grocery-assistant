@@ -9,7 +9,7 @@ mvn test
 
 All tests are JUnit 5 + Mockito with no Spring context (fast, no Postgres needed) — except
 `ApiErrorMappingTest`, a single `@WebMvcTest` slice that verifies the real HTTP error status
-codes. `mvn test` runs 196 tests.
+codes. `mvn test` runs 220 tests.
 
 **What's actually covered:**
 
@@ -19,6 +19,14 @@ codes. `mvn test` runs 196 tests.
   error case), `computeRecipeNutrition` sums ingredient macros scaled by servings and flags
   `complete=false` when an ingredient has no calories, `getDailyBreakdown` populating
   `recipeId`/`recipeName`, `getSummary` totals (zero-logs case + a real multiplier calculation).
+  Plus per-ingredient failure isolation: a USDA 400 for one name falls through to the AI estimate,
+  caches a null-macro row when that fails too, and leaves `computeRecipeNutrition` returning a
+  partial total flagged `complete=false` instead of throwing — while a `NutritionApiException`
+  (USDA down or throttling) still propagates so it surfaces as a 502.
+- `NutritionApiClientTest` (8 tests) — query sanitisation only (the HTTP path needs a live USDA
+  endpoint). Every input is a real `recipes.csv` name USDA answered 400 to: slashes between
+  alternatives, parenthesised qualifiers, and the rest of the Lucene metacharacter set. Also pins
+  that hyphens survive (legitimate in food names) and that whitespace left by stripping is collapsed.
 - `SpendingServiceTest` (3 tests) — zero receipts, summing multiple receipts, skipping a receipt
   with a null `totalAmount`.
 - `RecipeServiceTest` (8 tests) — ingredients get lower-cased before querying, no-match returns an
@@ -34,12 +42,16 @@ codes. `mvn test` runs 196 tests.
   and asserts `logged_at` is an ISO-8601 string, not the numeric array a plain `WebClient` would
   emit (which `ml-service` rejects `422`); the last asserts the 5-second timeout fires when the
   server hangs (so this class takes ~5s to run).
-- `MealPlanOptimizerTest` (8 tests) — pure, no Spring. Every slot filled with distinct recipes and
+- `MealPlanOptimizerTest` (14 tests) — pure, no Spring. Every slot filled with distinct recipes and
   no warnings when a day is in band; weekly-budget cutoff skips an unaffordable recipe; a day that
   can't reach the calorie band comes back with a warning; empty candidates → empty plan + warnings;
   `mealPrepBatchSize=3` reuses one recipe across three consecutive same-meal slots;
   `selectReplacement` picks in-room / not-excluded, falls back to closest + warning, throws when
-  every candidate is excluded.
+  every candidate is excluded. Plus: a sparse grid fills only each day's requested meals; a `TREAT`
+  slot only takes a sub-200-kcal recipe (and warns + stays empty when none exists); a meal-prep
+  batch breaks at a day that omits the meal; a day that skips meals is judged against a
+  proportionally smaller calorie target (no spurious "below band"), while a full B/L/D/TREAT day
+  still uses the full target.
 - `IngredientPriceServiceTest` (15 tests) — receipt upsert: new row defaults to `PER_ITEM`/RECEIPT,
   name normalized before lookup, unchanged price doesn't touch change-tracking, changed price
   records `previousPrice` + `priceChangedAt`, a receipt upsert doesn't clobber a manual
@@ -63,8 +75,9 @@ codes. `mvn test` runs 196 tests.
   `items`-not-array, non-numeric quantity aborting mid-loop, bare fence not stripped, ...).
 - `UserPreferenceServiceTest` — defaults fallback, single-row upsert, null-safe `mealPrepBatchSize`.
 - `MealPlanServiceTest` — orchestration only (candidate build, target snapshot, layout defaults +
-  overrides, slot persistence, `replaceSlot`, `selectForWeek`); the algorithm stays
-  `MealPlanOptimizerTest`'s job.
+  flat `days`/`mealTypes` overrides + per-day `dayPlans` incl. its `400` validation, slot
+  persistence, `replaceSlot` incl. the TREAT calorie-cap pool filter, `selectForWeek`); the
+  algorithm stays `MealPlanOptimizerTest`'s job.
 - `NutritionServiceTest` `getDailyBreakdown` cases — zero-log days, range bounds, null macros,
   recipe-name cache, rows `getSummary` filters out.
 - `GroceryListServiceTest` persistence cases — delete-then-insert ordering, exact persisted row
@@ -105,6 +118,48 @@ First run of the *service* tests is **slow** — cold `torch`/`transformers` imp
 ~80 MB model download from Hugging Face (needs network). After that it's a few seconds. CI caches
 the model under `~/.cache/huggingface` (`actions/cache`), so only the first CI run pays it.
 
+## web-app (React client)
+
+No test suite yet. `tsc --noEmit` is the real check, because the TypeScript DTO types are
+hand-maintained against the Java records — a renamed Java field shows up as a type error rather
+than a runtime `undefined`.
+
+```
+cd web-app
+npm ci
+npm run typecheck
+npm run build
+```
+
+CI runs both on every PR and on pushes to `main` / `ana-brihac/**`.
+
+### Manual verification
+
+With the stack up (`docker compose up --build`), open http://localhost:5173.
+
+1. **Reachable from a device.** `ipconfig` (Windows) for the LAN IP, then open
+   `http://<that-ip>:5173` from a phone and a tablet on the same Wi-Fi. Windows prompts once for a
+   firewall rule on 5173. In Safari, Share ▸ Add to Home Screen, then launch from the icon — it
+   should open with no browser chrome.
+2. **Responsive layout.** Drag a desktop window from narrow to wide: navigation should move bottom
+   tab bar → icon rail → sidebar, with no layout jump and no horizontal scrollbar. On a phone,
+   check the tab bar clears the home indicator and landscape isn't clipped by the notch. On a
+   tablet, check portrait, landscape, and Split View at half width.
+3. **Meal plan → grocery list.** Seed a few prices, generate a plan for a week, then "Shop this
+   plan". Tick several items.
+4. **Ticks are real, not just React state:**
+   ```
+   docker compose exec postgres psql -U postgres -d pantrydb -c 'select item_name, purchased from grocery_list_item;'
+   ```
+   Reload the page and confirm they survive.
+5. **Optimistic rollback.** `docker compose stop java-backend`, then tap a checkbox: the tick
+   should flip, then flip back, with an error shown — never stay ticked while the server disagrees.
+6. **Checklist edge cases.** `costIncomplete` shows the total as "at least"; a `missingPrices`
+   entry disappears after adding that price and hitting Refresh (no rebuild); swapping a plan slot
+   flips the stale banner on; the rebuild confirmation actually says ticks will be lost.
+7. **Keyboard.** On a laptop, tab to a row and press space — it should tick, with a visible focus
+   ring.
+
 ## Integration / manual verification
 
 There's no automated integration test suite (no Testcontainers, no `@SpringBootTest` against a real
@@ -113,7 +168,7 @@ Postgres). To verify the nutrition/spending stack actually works end-to-end, sta
 
 1. **Log a real item and sanity-check the numbers**:
    ```
-   curl -X POST http://localhost:8080/api/nutrition/log \
+   curl -X POST http://localhost:8081/api/nutrition/log \
      -H "Content-Type: application/json" \
      -d '{"userId":1,"itemName":"banana","quantityGrams":118}'
    ```
@@ -158,7 +213,7 @@ Once the CSV is in place and the app has been started against a real Postgres (s
 
 1. **Search for recipes you can fully make**:
    ```
-   curl "http://localhost:8080/api/recipes/search?ingredients=pasta&ingredients=olive+oil&ingredients=garlic&ingredients=tomatoes"
+   curl "http://localhost:8081/api/recipes/search?ingredients=pasta&ingredients=olive+oil&ingredients=garlic&ingredients=tomatoes"
    ```
    Expect only recipes whose *entire* ingredient list is covered by the given list — a recipe
    needing one ingredient not listed here should NOT appear, even if the rest match (decided match
@@ -166,7 +221,7 @@ Once the CSV is in place and the app has been started against a real Postgres (s
 
 2. **Log a recipe**:
    ```
-   curl -X POST http://localhost:8080/api/nutrition/log-recipe \
+   curl -X POST http://localhost:8081/api/nutrition/log-recipe \
      -H "Content-Type: application/json" \
      -d '{"recipeId":1,"servings":2.0}'
    ```
@@ -176,7 +231,7 @@ Once the CSV is in place and the app has been started against a real Postgres (s
 
 3. **Check the calendar view picks up the recipe link**:
    ```
-   curl "http://localhost:8080/api/nutrition/calendar?start=2026-08-01&end=2026-08-31"
+   curl "http://localhost:8081/api/nutrition/calendar?start=2026-08-01&end=2026-08-31"
    ```
    Entries from step 2 should have `recipeId`/`recipeName` populated on that day; manually-logged
    entries (via `/api/nutrition/log`) should have both `null`.
@@ -190,7 +245,7 @@ mean anything.
    "pricingMode":"PER_KG"}`, or upload a receipt.
 2. **Generate a plan**:
    ```
-   curl -X POST http://localhost:8080/api/mealplan/generate \
+   curl -X POST http://localhost:8081/api/mealplan/generate \
      -H "Content-Type: application/json" -d '{"weekStartDate":"2026-09-01"}'
    ```
    Expect a plan id, one slot per (day, meal type), per-slot calorie/protein/fiber/cost

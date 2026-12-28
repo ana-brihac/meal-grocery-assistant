@@ -1,5 +1,112 @@
 # Known issues / TODOs
 
+## Recently fixed (2026-09-24)
+
+- **The client is a web app now.** `ios-app/` was deleted — it needed a Mac and Xcode to build, and
+  every screen in it was still a placeholder. `web-app/` (React + TypeScript + Vite) replaces it and
+  runs on a laptop, phone, or tablet. No backend change was required: the dev server proxies `/api`,
+  so the browser sees one origin and **no CORS configuration exists anywhere in this project**. See
+  `web-app/README.md` and `HANDOFF.md` (2026-09-24).
+
+- **USDA 400 on ingredient names containing query syntax — fixed.** `GET /foods/search` parses its
+  `query` as a Lucene query string, so a name like `bell pepper/onion` or
+  `canned chickpeas (cooked)` came back `400`. Six names in `recipes.csv` hit this. Two bugs
+  compounded it: `NutritionApiClient` mapped only 429/5xx to `NutritionApiException`, so a 400 fell
+  through to the generic **500** handler; and `getOrFetchNutritionInfo` had no per-ingredient
+  isolation, so one bad name **failed an entire meal-plan generation**. Now
+  `NutritionApiClient.sanitizeQuery` strips Lucene metacharacters (`/ ( ) [ ] { } : ^ " ~ * ? \ ! |
+  & +`, but not `-`, which is legitimate in food names) from the outbound query only — the cache key
+  is unchanged — and `getOrFetchNutritionInfo` catches a per-name failure and falls through to the
+  Gemini estimate, caching a null-macro row if that also fails. `NutritionApiException` still
+  propagates, so a genuine USDA outage is still a 502. Verified end to end: plan generation went
+  from a 500 to a 22-slot plan and a 71-item grocery list.
+
+## Open — web-app
+
+- ~~**Two screens are placeholders**~~ — Pantry and Nutrition are built (2026-12-26), along with
+  the ingredient-price UI and the preferences/targets editor. Every tab in the nav now reaches a
+  real screen.
+- ~~**Recipe search by ingredients has no UI**~~ — `RecipesScreen` has a second mode,
+  "Cook from what I have" (2026-12-26), covering `GET /api/recipes/search` including
+  `rankBy=mealHistory`.
+- **No frontend tests.** `tsc --noEmit` in CI is the only automated check. The DTO types are
+  hand-maintained against the Java records, so a renamed Java field is caught as a type error — but
+  nothing verifies rendering or the optimistic-toggle logic.
+- **`InventoryItem.receipt` is still unverified against a live payload.** It is typed as a nested
+  object on the assumption that Jackson walks the lazy association (no
+  `jackson-datatype-hibernate`, open-in-view on). Inherited untested from the iOS models. The
+  Pantry screen is built now but deliberately reads only whether the field is *present* (to label
+  a row "from a receipt"), so the screen is correct whatever shape Jackson actually produces — the
+  type is still a guess, and anything that reads `receipt.storeName` needs to check first.
+- **Regenerating a grocery list still destroys `purchased` ticks** — the UI guards it behind a
+  confirmation, but the underlying delete-then-insert is unchanged (see the grocery-list section
+  below). A backend fix that carried ticks across a regenerate by item name would let the UI drop
+  the warning.
+- **Money is a float on the client.** Java `BigDecimal` arrives as a JSON number and lands in a
+  JS `number`; `formatMoney` rounds at display time. Fine for estimates, not for anything that
+  needs exact arithmetic.
+- **The Vite dev server is still what a bare `docker compose up` runs**, which is correct locally
+  and wrong on a server — it binds `0.0.0.0:5173` and bypasses nginx, and therefore TLS and the
+  basic-auth password. `docker-compose.prod.yml` now enforces this rather than leaving it to a
+  warning: it parks `web-app` behind an unreachable profile and un-publishes the Postgres port, and
+  the VM's `.env` sets `COMPOSE_FILE` so a bare `docker compose up -d` picks it up. **The base file
+  is still the unsafe one**, so the overlay has to be in effect on every server — `docker compose
+  config --services` must not list `web-app` (see `docs/deployment.md` step 7).
+- **No offline support.** The checklist needs the backend reachable for every tick. A dropped
+  connection mid-shop rolls the tick back rather than queueing it; `localStorage` mirroring was
+  considered and not built.
+
+## Open — the public deployment
+
+- **There is no authentication in the app at all.** No Spring Security in `java-backend`, every
+  endpoint open, and `CURRENT_USER_ID` hardcoded to 1 in `web-app/src/api/config.ts`. The deployed
+  stack is guarded only by **nginx basic auth** (`docs/deployment.md` step 8), which means: one
+  shared password is the whole security boundary, and everyone who has it shares one account's
+  data. `client.ts` maps 401/403 to a readable "enter the password again" message, but there is no
+  login UI and no per-user anything. Real auth is Spring Security + a users table + a login screen,
+  with the header attached at the `TODO(auth)` choke point in `client.ts`.
+- **A leaked credential to clean up:** the local clone's `.git/config` had a GitHub PAT embedded in
+  the remote URL (`https://user:TOKEN@github.com/...`), which is plaintext and travels with every
+  clone. Rotate it and use a read-only deploy key on the VM.
+- **Frontend deploys are a separate manual step.** `git pull` does not update the served app —
+  `./deploy-web.sh` rebuilds the bundle and copies it into `/var/www/pantry`. Forgetting it means
+  the backend moves on while the phone keeps running the old client, with no warning that the two
+  disagree.
+- **The nutrition cache starts empty on a fresh volume**, so the first meal-plan generation does a
+  USDA lookup per ingredient and is slow — that is what nginx's `proxy_read_timeout 120s` is for.
+
+## Open — running it on Windows + WSL2
+
+- **WSL2 stops the VM when nothing holds it open, taking every container with it.** Running
+  `docker compose up -d` from a one-shot `wsl.exe ...` call starts the stack and then loses it
+  seconds later (containers exit 143/0). Run `docker compose up` in a WSL terminal you leave open,
+  or keep some other process alive in the distro.
+- **Mirrored networking is required for phone/tablet access.** In WSL2's default NAT mode,
+  `:5173` is reachable from Windows `localhost` but invisible to other devices on the LAN. A
+  `%USERPROFILE%\.wslconfig` with `networkingMode=mirrored` fixes it, plus inbound Windows and
+  Hyper-V firewall rules for the port. See `web-app/README.md`.
+- **Port 8080 collides easily.** Any other local container publishing 8080 (a stray nginx, say)
+  makes `docker compose up` fail with "port is already allocated" — and if it has
+  `restart: always`, stopping it is not enough. Either free the port or change the host side of
+  `java-backend`'s mapping.
+- **The repo lives on `/mnt/c`.** Docker bind mounts and file watching across the Windows drive are
+  noticeably slower than the native WSL filesystem, which is why `vite.config.ts` needs
+  `watch.usePolling`.
+
+## Recently fixed (2026-09-10)
+
+- **Meal-plan customisation.** `POST /api/mealplan/generate` takes an optional per-day `dayPlans`
+  layout (skip a meal on one day / vary day to day); `TREAT` is a default 4th meal with a
+  sub-200-kcal recipe cap; per-meal-type calorie proportions
+  (`MealPlanOptimizer.MEAL_CALORIE_FRACTION`) scale a day's calorie/macro targets to the meals it
+  actually has, so a day that skips a meal isn't wrongly flagged "below target". See
+  `docs/architecture.md` and `HANDOFF.md` (2026-09-10).
+- **Optimizer could silently drop a slot.** `selectPlan`'s batch-fill loop applied its
+  calorie-ceiling guard to the pick's *own* slot (`k == 0`), so a least-bad fallback recipe that
+  overshot a tight day was rejected and the slot left empty — contradicting the documented
+  "closest-fit + warning, never a hard failure" rule. The guard now only limits forward batch
+  fill (`k > 0`).
+
 ## Recently fixed (2026-09-03)
 
 - **Full stack is containerized.** `ml-service/Dockerfile` and `java-backend/Dockerfile` are real
@@ -41,7 +148,8 @@
   applied by hand (see `docs/setup.md`).
 - **`java-backend` is published on loopback only.** `docker-compose.yml` now binds
   `127.0.0.1:8080:8080` instead of all interfaces — on a server the API is reached through the
-  reverse proxy (`docs/deployment.md`), and `localhost:8080` still works for local dev.
+  reverse proxy (`docs/deployment.md`). The host side is now **8081** (container still 8080) —
+  8080 collides constantly with other local containers.
 
 ## Recently fixed (2026-09-01)
 
@@ -149,10 +257,14 @@ passing while the real thing is broken) can easily recur:
 ### Meal planning / grocery lists / pricing
 
 - **The optimizer's scoring weights are untuned.** `MealPlanOptimizer.W_CALORIE / W_PROTEIN /
-  W_FIBER / W_COST` and `MIN_MACRO_FRACTION` (0.90) are hand-picked constants, never validated
-  against real recipe data. The greedy fill is single-pass with no local-repair — infeasible days
-  come back with a warning rather than a better arrangement. Good enough to demo; revisit with a
-  real recipe set.
+  W_FIBER / W_COST`, `MIN_MACRO_FRACTION` (0.90), `TREAT_MAX_CALORIES` (200), and the
+  `MEAL_CALORIE_FRACTION` split (B:TREAT:L:D ≈ 300:100:600:600) are hand-picked constants, never
+  validated against real recipe data — and none are exposed as `UserPreference`. The greedy fill is
+  single-pass with no local-repair — infeasible days come back with a warning rather than a better
+  arrangement. Good enough to demo; revisit with a real recipe set.
+- **Protein/fiber floors scale by the *calorie* profile fraction.** For a `TREAT`-only day (or any
+  day heavy on low-protein slots) the scaled protein/fiber floor may be unrealistically low. Only
+  bites contrived layouts; a real "skip dinner" day (breakfast + lunch) scales sensibly.
 - **A thin recipe pool starves slot replacement.** `replaceSlot` / `selectForWeek` exclude every
   recipe already in the plan, so with N recipes and a 21-slot plan only N−21 candidates remain for
   a swap. Small `recipes.csv` → frequent "No alternative recipe available" warnings.

@@ -4,6 +4,9 @@ import com.yourname.mealassistant.common.client.NutritionAiClient;
 import com.yourname.mealassistant.common.client.NutritionApiClient;
 import com.yourname.mealassistant.common.client.dto.NutritionEstimate;
 import com.yourname.mealassistant.common.exception.NotFoundException;
+import com.yourname.mealassistant.common.exception.NutritionApiException;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+import org.springframework.http.HttpStatus;
 import com.yourname.mealassistant.nutrition.dto.DailyNutritionSummary;
 import com.yourname.mealassistant.nutrition.dto.NutritionSummaryResponse;
 import com.yourname.mealassistant.nutrition.dto.RecipeNutrition;
@@ -483,5 +486,97 @@ class NutritionServiceTest {
 
         assertThat(day.entries()).hasSize(1);
         assertThat(day.totalCalories()).isEqualTo(200 * 4.0);
+    }
+
+    // ---------------------------------------------------------------------
+    // A single bad ingredient name must not fail the whole caller.
+    //
+    // USDA answers 400 to any name carrying Lucene query syntax, and real recipe data is full of
+    // it ("bell pepper/onion", "canned chickpeas (cooked)"). Because computeRecipeNutrition runs
+    // this lookup per ingredient across every recipe, one such name used to abort an entire
+    // meal-plan generation with a 500.
+    // ---------------------------------------------------------------------
+
+    @Test
+    void getOrFetchNutritionInfo_usdaRejectsTheName_fallsBackToAiInsteadOfThrowing() {
+        when(nutritionInfoRepository.findById("bell pepper/onion")).thenReturn(Optional.empty());
+        when(nutritionApiClient.searchFoodByName("bell pepper/onion"))
+                .thenThrow(WebClientResponseException.create(
+                        400, "Bad Request", null, null, null));
+        when(nutritionAiClient.estimateNutrition("bell pepper/onion"))
+                .thenReturn(new NutritionEstimate(32.0, 1.2, 1.7, 0.2, 7.0));
+        when(nutritionInfoRepository.save(any(NutritionInfo.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        NutritionInfo result = service.getOrFetchNutritionInfo("bell pepper/onion");
+
+        assertThat(result.getCalories()).isEqualTo(32.0);
+        assertThat(result.getProtein()).isEqualTo(1.2);
+        verify(nutritionAiClient).estimateNutrition("bell pepper/onion");
+    }
+
+    @Test
+    void getOrFetchNutritionInfo_usdaRejectsAndAiAlsoFails_cachesNullMacrosRatherThanThrowing() {
+        when(nutritionInfoRepository.findById("ketchup/mustard")).thenReturn(Optional.empty());
+        when(nutritionApiClient.searchFoodByName("ketchup/mustard"))
+                .thenThrow(WebClientResponseException.create(
+                        400, "Bad Request", null, null, null));
+        when(nutritionAiClient.estimateNutrition("ketchup/mustard")).thenReturn(null);
+        when(nutritionInfoRepository.save(any(NutritionInfo.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        NutritionInfo result = service.getOrFetchNutritionInfo("ketchup/mustard");
+
+        // The row is still saved, so a name USDA will never accept is not retried on every
+        // subsequent plan generation.
+        assertThat(result.getItemName()).isEqualTo("ketchup/mustard");
+        assertThat(result.getCalories()).isNull();
+        verify(nutritionInfoRepository).save(any(NutritionInfo.class));
+    }
+
+    @Test
+    void computeRecipeNutrition_oneUnresolvableIngredient_stillReturnsThePartialTotal() {
+        Recipe recipe = new Recipe();
+        recipe.setId(7L);
+        when(recipeRepository.findById(7L)).thenReturn(Optional.of(recipe));
+
+        RecipeIngredient good = new RecipeIngredient();
+        good.setIngredientName("chicken");
+        good.setQuantity(200.0);
+        RecipeIngredient bad = new RecipeIngredient();
+        bad.setIngredientName("bell pepper/onion");
+        bad.setQuantity(100.0);
+        when(recipeIngredientRepository.findByRecipeId(7L)).thenReturn(List.of(good, bad));
+
+        when(nutritionInfoRepository.findById("chicken")).thenReturn(Optional.of(cachedChicken));
+        when(nutritionInfoRepository.findById("bell pepper/onion")).thenReturn(Optional.empty());
+        when(nutritionApiClient.searchFoodByName("bell pepper/onion"))
+                .thenThrow(WebClientResponseException.create(
+                        400, "Bad Request", null, null, null));
+        when(nutritionAiClient.estimateNutrition("bell pepper/onion")).thenReturn(null);
+        when(nutritionInfoRepository.save(any(NutritionInfo.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        RecipeNutrition result = service.computeRecipeNutrition(7L, 1.0);
+
+        // The good ingredient still contributes; the recipe is flagged incomplete rather than
+        // the whole call blowing up.
+        assertThat(result.calories()).isEqualTo(330.0);
+        assertThat(result.complete()).isFalse();
+    }
+
+    @Test
+    void getOrFetchNutritionInfo_usdaDownOrThrottled_stillPropagatesSoItSurfacesAs502() {
+        // A 429/5xx is about USDA itself, not this one food, so it must NOT be swallowed —
+        // GlobalExceptionHandler maps NutritionApiException to 502.
+        when(nutritionInfoRepository.findById("banana")).thenReturn(Optional.empty());
+        when(nutritionApiClient.searchFoodByName("banana"))
+                .thenThrow(new NutritionApiException("USDA API Rate Limit Exceeded!"));
+
+        assertThatThrownBy(() -> service.getOrFetchNutritionInfo("banana"))
+                .isInstanceOf(NutritionApiException.class);
+
+        verify(nutritionAiClient, never()).estimateNutrition(anyString());
+        verify(nutritionInfoRepository, never()).save(any());
     }
 }

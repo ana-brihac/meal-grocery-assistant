@@ -66,15 +66,51 @@ services:
       USDA_API_KEY: ${USDA_API_KEY:?set USDA_API_KEY in .env (see .env.example)}
     ports:
       # Loopback only: on a server the API is reached through the reverse proxy
-      # (see docs/deployment.md), never directly. Still reachable at
-      # localhost:8080 for local development.
-      - "127.0.0.1:8080:8080"
+      # (see docs/deployment.md), never directly.
+      #
+      # Host side is 8081, not 8080: 8080 is the single most contended port on a
+      # dev machine, and one unrelated container holding it makes the whole stack
+      # fail to start with "port is already allocated". The container still
+      # listens on 8080, so nothing inside the compose network changes — only
+      # direct calls from the host use 8081.
+      - "127.0.0.1:8081:8080"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/inventory"]
       interval: 15s
       timeout: 5s
       start_period: 45s
       retries: 10
+
+  web-app:
+    build:
+      context: ./web-app
+      # The Vite dev server, with HMR. The `prod` target (static build behind
+      # nginx) is for the VM — see docs/deployment.md.
+      target: dev
+    image: meal-grocery-assistant-web-app
+    depends_on:
+      java-backend:
+        # Not service_healthy: the dev server should come up and show a readable
+        # error even while the backend is still starting.
+        condition: service_started
+    environment:
+      # Vite proxies /api here, server-side, so the browser only ever talks to
+      # this origin — no CORS anywhere in the stack.
+      API_PROXY_TARGET: http://java-backend:8080
+    ports:
+      # 0.0.0.0 on purpose, unlike java-backend: this is the one service a phone
+      # or tablet on the same Wi-Fi needs to reach directly, at
+      # http://<your-LAN-IP>:5173. Windows will prompt for a firewall rule the
+      # first time. On a public VM, do NOT expose this — serve the `prod` target
+      # behind nginx instead (docs/deployment.md).
+      - "5173:5173"
+    volumes:
+      # Live source, so an edit on the host reloads in the browser.
+      - ./web-app:/app
+      # Anonymous volume that shadows the bind mount, keeping the image's
+      # Linux-built node_modules instead of the host's (which may not exist, or
+      # may hold Windows binaries).
+      - /app/node_modules
 
 volumes:
   pantry_pg_data:

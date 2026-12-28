@@ -41,6 +41,13 @@ receipttest.png
 *.png
 *.jpg
 *.jpeg
+# ...but the web app's icons are real source, not scratch images.
+!web-app/public/*.png
+
+# Node / web-app
+node_modules/
+web-app/dist/
+*.local
 
 # Python / ml-service
 __pycache__/

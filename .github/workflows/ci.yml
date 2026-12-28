@@ -78,3 +78,31 @@ jobs:
         # On a cache hit the model is already under ~/.cache/huggingface; on a miss pytest
         # downloads it once and the cache step saves it for next time.
         run: pytest -q
+
+  web-app:
+    name: web-app · typecheck + build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22" # matches the node:22-alpine base in web-app/Dockerfile
+          cache: npm
+          cache-dependency-path: web-app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # There is no test suite here yet — `tsc --noEmit` is the real check,
+      # since the DTO types are hand-maintained against the Java DTOs and a
+      # drifted field name shows up as a type error rather than at runtime.
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build

@@ -1,0 +1,36 @@
+# Server overlay for docker-compose.yml. Used on an always-on VM, never locally.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# or, better, put this line in the VM's .env so a bare `docker compose up -d`
+# cannot forget the overlay (Compose reads its own variables from .env too):
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+#
+# Why this file exists: the base compose file is a *development* stack. Two of
+# its services are actively unsafe on a public machine, and `docker compose up`
+# gives no hint of that. See docs/deployment.md.
+services:
+  # The Vite dev server. It binds 0.0.0.0:5173, which on a public VM means a
+  # development tool exposed to the internet, bypassing nginx — and therefore
+  # bypassing TLS and the basic-auth password with it.
+  #
+  # A service with any profile assigned is skipped unless that profile is
+  # enabled, and "never" is enabled nowhere. So this removes web-app from
+  # `up` without touching the base file that local development depends on.
+  # On the VM the frontend is the static bundle in /var/www/pantry instead
+  # (deploy-web.sh).
+  web-app:
+    profiles: ["never"]
+
+  # Postgres publishes 5432 on all interfaces in the base file, which is handy
+  # for pointing a DB client at it over an SSH tunnel while developing. The
+  # firewall keeps it off the internet, but there is no reason for it to be
+  # listening on a public interface at all.
+  #
+  # `!reset` empties the inherited sequence (Compose >= 2.24). A plain override
+  # would append to `ports`, not replace it — there is no other way to remove a
+  # published port from an overlay. The containers still reach each other over
+  # the compose network by service name, so nothing in the stack notices.
+  postgres:
+    ports: !reset []
