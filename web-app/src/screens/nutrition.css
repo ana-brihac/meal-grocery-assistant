@@ -1,0 +1,217 @@
+/* Week navigation -------------------------------------------------------- */
+
+.week-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.week-label {
+  font-weight: 600;
+  text-align: center;
+  /* Keeps the two buttons pinned to the edges as the label's width changes. */
+  flex: 1;
+  min-width: 0;
+}
+
+/* Week totals ------------------------------------------------------------ */
+
+.totals-card {
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Three across even on a narrow phone — these are short numbers, and stacking
+   them would push the day list below the fold. */
+.totals-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.stat-value {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.stat-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+/* Role colours, each paired with the worded "of N target" caption below — the
+   bar is never the only thing carrying the meaning.
+
+   "Low" is deliberately neutral rather than red: most of a day is spent under
+   the target, and colouring the ordinary state as a failure makes the screen
+   shout at you for having logged breakfast. Only met reads as positive. */
+.stat-fill-met {
+  background: var(--success);
+}
+
+.stat-fill-near {
+  background: var(--warning);
+}
+
+.stat-fill-low {
+  background: var(--text-muted);
+}
+
+.stat-target {
+  font-size: var(--text-xs);
+}
+
+/* Day by day ------------------------------------------------------------- */
+
+.day-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.day-card {
+  padding: var(--space-3) var(--space-4);
+  overflow: hidden;
+}
+
+.day-card-today {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--hairline));
+}
+
+.day-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--tap-target);
+  text-align: left;
+  color: var(--text-primary);
+}
+
+/* A day with nothing logged still renders, so a gap in the week is visible —
+   but it has nothing to expand, so it should not look pressable. */
+.day-header:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.day-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.day-today-badge {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--on-accent);
+  background: var(--accent);
+  border-radius: 999px;
+  padding: 0 var(--space-2);
+}
+
+.day-figures {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+  min-width: 0;
+}
+
+.day-calories {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.day-macros {
+  font-size: var(--text-xs);
+}
+
+.day-track {
+  height: 3px;
+  margin-top: var(--space-2);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.day-fill {
+  height: 100%;
+  /* Was --pink, one of a set of by-name pastels that the light palette drops:
+     a day's calorie bar is progress toward a target, which is what the accent
+     already means everywhere else. */
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.entry-list {
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.entry-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.entry-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.entry-recipe {
+  font-size: var(--text-xs);
+}
+
+.entry-meta {
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Targets ---------------------------------------------------------------- */
+
+.targets-grid {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(2, 1fr);
+}
+
+@media (min-width: 720px) {
+  .targets-grid {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}

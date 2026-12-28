@@ -147,6 +147,13 @@ export function GroceryListScreen() {
   const remaining = list.items.filter((item) => !item.purchased).length
   const total = list.items.length
 
+  // Prices are optional. With none on file at all, every cost figure would read
+  // "—" and the total would be a meaningless 0.00, and a "no price on file"
+  // panel naming every single ingredient is pure noise rather than a prompt.
+  // So: hide money entirely until at least one thing is priced. The checklist
+  // itself — the part you use in the shop — does not need prices to work.
+  const anyPriced = list.items.some((item) => item.estimatedCost !== null)
+
   return (
     <Page
       title="Grocery list"
@@ -164,11 +171,13 @@ export function GroceryListScreen() {
               <span className="progress-count">
                 {remaining === 0 ? 'All done' : `${remaining} of ${total} left`}
               </span>
-              <span className="progress-cost">
-                {/* An un-priced line makes the total a floor, not a total. */}
-                {list.costIncomplete && <span className="muted">at least </span>}
-                {formatMoney(list.estimatedTotalCost)}
-              </span>
+              {anyPriced && (
+                <span className="progress-cost">
+                  {/* An un-priced line makes the total a floor, not a total. */}
+                  {list.costIncomplete && <span className="muted">at least </span>}
+                  {formatMoney(list.estimatedTotalCost)}
+                </span>
+              )}
             </div>
             <div
               className="progress-track"
@@ -187,6 +196,20 @@ export function GroceryListScreen() {
         )}
 
         {toggleError && <ErrorState message={toggleError} />}
+
+        {/* Nothing priced at all. Listing every ingredient as "no price" would
+            be noise, but now that there is a form to fill, one line pointing at
+            it is worth showing. */}
+        {!anyPriced && total > 0 && (
+          <div className="banner banner-info">
+            <span style={{ flex: 1 }}>
+              Nothing is priced yet, so costs and the weekly budget stay hidden.
+            </span>
+            <Link className="btn" to="/inventory?tab=prices">
+              Add prices
+            </Link>
+          </div>
+        )}
 
         {list.stale && (
           <div className="banner banner-warning">
@@ -256,7 +279,9 @@ export function GroceryListScreen() {
                         <span className="check-qty" title="Amount the recipes call for">
                           {formatGrams(item.quantity)}
                         </span>
-                        <span className="check-cost">{formatMoney(item.estimatedCost)}</span>
+                        {anyPriced && (
+                          <span className="check-cost">{formatMoney(item.estimatedCost)}</span>
+                        )}
                       </span>
                     </label>
                   </li>
@@ -265,7 +290,10 @@ export function GroceryListScreen() {
             )}
           </section>
 
-          {list.missingPrices.length > 0 && (
+          {/* Only worth showing once some prices exist — then a gap is genuinely
+              actionable. With nothing priced at all it would just list every
+              ingredient, which tells you nothing you did not already know. */}
+          {anyPriced && list.missingPrices.length > 0 && (
             <aside className="card missing-prices" aria-label="Missing prices">
               <h2 className="missing-title">No price on file</h2>
               <p className="missing-intro">
@@ -275,12 +303,25 @@ export function GroceryListScreen() {
               <ul className="missing-list">
                 {list.missingPrices.map((gap, index) => (
                   <li key={`${gap.ingredientName}-${index}`} className="missing-row">
-                    <span>{gap.ingredientName ?? 'Unnamed ingredient'}</span>
-                    <span className="missing-reason">
-                      {gap.reason === 'NEEDS_GRAMS_PER_ITEM'
-                        ? 'needs a weight per item'
-                        : 'no price yet'}
+                    <span className="missing-name">
+                      {gap.ingredientName ?? 'Unnamed ingredient'}
+                      <span className="missing-reason">
+                        {gap.reason === 'NEEDS_GRAMS_PER_ITEM'
+                          ? 'needs a weight per item'
+                          : 'no price yet'}
+                      </span>
                     </span>
+                    {/* Opens the Pantry price form with this name already in
+                        it — mid-shop, retyping an OCR'd ingredient name is the
+                        step that gets skipped. */}
+                    <Link
+                      className="btn missing-fix"
+                      to={`/inventory?tab=prices&name=${encodeURIComponent(
+                        gap.ingredientName ?? '',
+                      )}`}
+                    >
+                      Add
+                    </Link>
                   </li>
                 ))}
               </ul>

@@ -1,8 +1,3 @@
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
 
 /* Progress ---------------------------------------------------------------- */
 
@@ -196,11 +191,23 @@
 
 .missing-row {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   font-size: var(--text-sm);
   padding-bottom: var(--space-2);
   border-bottom: 1px solid var(--hairline);
+}
+
+/* Name over reason, so the "Add" button keeps its own column instead of being
+   pushed off a narrow card by a long ingredient name. */
+.missing-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
 }
 
 .missing-row:last-child {
@@ -211,6 +218,9 @@
 .missing-reason {
   color: var(--text-muted);
   font-size: var(--text-xs);
-  text-align: right;
+}
+
+.missing-fix {
   flex: none;
+  padding: 0 var(--space-3);
 }

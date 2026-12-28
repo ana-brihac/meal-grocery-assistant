@@ -57,13 +57,16 @@
 }
 
 .page-title {
+  font-family: var(--font-display);
   font-size: var(--text-2xl);
-  letter-spacing: -0.01em;
+  font-weight: 600;
+  letter-spacing: -0.015em;
 }
 
 .page-subtitle {
   color: var(--text-muted);
   font-size: var(--text-sm);
+  margin-top: 2px;
 }
 
 /* --------------------------------------------------------------------------
@@ -73,7 +76,7 @@
 .nav {
   position: fixed;
   z-index: 10;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  background: color-mix(in srgb, var(--background) 88%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
@@ -108,6 +111,19 @@
   }
 }
 
+/* A label never wraps: the tab bar has a fixed height, and the rail's cells are
+   sized for one line. */
+.nav-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.nav-label-short {
+  display: none;
+}
+
 .nav-icon {
   display: block;
   width: 1.5rem;
@@ -133,11 +149,24 @@
 
   .nav-link {
     flex: 1;
+    /* Without this a long label sets the cell's width and the five tabs stop
+       being equal — flex items refuse to shrink below their content. */
+    min-width: 0;
     flex-direction: column;
     gap: 2px;
     height: var(--tabbar-height);
     /* Tiny labels under the icon; the icon carries the meaning. */
     font-size: 0.6875rem;
+    padding: 0 2px;
+  }
+
+  /* Where a tab has a short label, it replaces the full one here. */
+  .nav-label-short {
+    display: inline;
+  }
+
+  .nav-label-short ~ .nav-label-full {
+    display: none;
   }
 
   .nav-brand {
@@ -197,10 +226,11 @@
     align-items: center;
     justify-content: center;
     padding: var(--space-3) var(--space-2) var(--space-2);
-    font-weight: 700;
-    font-size: var(--text-sm);
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: var(--text-base);
     color: var(--text-primary);
-    letter-spacing: 0.02em;
+    letter-spacing: -0.01em;
   }
 
   .nav-brand-full {

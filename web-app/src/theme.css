@@ -1,41 +1,54 @@
 /* ==========================================================================
-   Pantry Dusk — the app's colour system, ported from the iOS client's
-   Theme.swift / Assets.xcassets.
+   Pantry Paper — the app's colour system.
 
-   Dark-committed on purpose: there is no light variant to maintain, which is
-   why `color-scheme: dark` is declared rather than a prefers-color-scheme
-   media query. Retune a hue by editing its custom property here.
+   Light-committed on purpose: there is no dark variant to maintain, which is
+   why `color-scheme: light` is declared rather than a prefers-color-scheme
+   media query. Retune a value by editing its custom property here.
+
+   The restraint is the design. Warm paper, near-black ink, and ONE accent
+   (a muted sage) carry the whole interface; the semantic colours are
+   deliberately desaturated and appear only as small text, thin edges, or a
+   pale wash behind a banner — never as a filled panel competing for
+   attention. Nothing on screen should be coloured unless the colour is the
+   information.
    ========================================================================== */
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* Neutrals — warm grey with a faint violet bias */
-  --background: #24242b; /* app canvas */
-  --surface: #2e2e37; /* cards, list rows */
-  --surface-raised: #3a3a45; /* inputs, sheets, menus */
-  --hairline: #4a4a57; /* dividers, borders */
+  /* Neutrals — warm paper, not clinical white */
+  --background: #f7f5f2; /* app canvas */
+  --surface: #ffffff; /* cards, list rows */
+  --surface-raised: #f0ede8; /* inputs, sheets, menus — recessed on a card */
+  --hairline: #e4dfd7; /* dividers, borders */
 
-  --text-primary: #f3f2f6; /* headings, key values */
-  --text-secondary: #b7b6c4; /* body copy */
-  --text-muted: #8e8d9c; /* captions, metadata, placeholders */
+  --text-primary: #211f1c; /* headings, key values */
+  --text-secondary: #55504a; /* body copy */
+  --text-muted: #6f6a62; /* captions, metadata, placeholders */
 
-  /* Accent */
-  --accent: #c4b2f0; /* primary actions, selection, links */
-  --on-accent: #2a2340; /* text/icons on top of --accent */
+  /* Accent — the only non-neutral hue in ordinary use. */
+  --accent: #4a6b5a; /* primary actions, selection, links */
+  --on-accent: #ffffff; /* text/icons on top of --accent */
 
-  /* Semantic — roles, not hues. Never doubles as the accent. */
-  --success: #a9e4c4; /* fresh, purchased, target met */
-  --warning: #f0dfa6; /* use soon, near budget, missing price */
-  --info: #a9d0f5; /* neutral status, under budget */
-  --danger: #f2a9a1; /* expired, over budget, delete, failure */
+  /* Semantic — roles, not hues, and all dark enough to read as text on paper.
+     `--success` is deliberately the accent value: "done" (a ticked item, a met
+     target) is the one positive state this app reports, and giving it a hue of
+     its own would add a colour that carries no extra meaning. It stays a
+     separate property so the roles remain nameable. */
+  --success: #4a6b5a; /* fresh, purchased, target met */
+  --warning: #8a6a28; /* use soon, near budget, missing price */
+  --info: #4f6276; /* neutral status, under budget */
+  --danger: #9b4a3f; /* expired, over budget, delete, failure */
 
-  /* Pastels by name, for when a specific hue is meant rather than a role */
-  --pink: #f2b3d0; /* calories / totals, recipe tags */
-  --purple: #c4b2f0;
-  --green: #a9e4c4;
-  --yellow: #f0dfa6;
-  --blue: #a9d0f5;
+  /* Shadow, not weight: on paper a card lifts with a soft shadow and a hairline
+     rather than a heavy border. */
+  --shadow-sm: 0 1px 2px rgba(33, 31, 28, 0.05);
+  --shadow-md: 0 2px 8px rgba(33, 31, 28, 0.06);
+
+  /* A serif for page titles only. Both stacks are system fonts — the app has to
+     work on supermarket signal, so it loads no webfont. */
+  --font-display: ui-serif, Georgia, 'Iowan Old Style', 'Palatino Linotype',
+    'Times New Roman', serif;
 
   /* ---- Type scale. clamp() so the tablet range needs no separate scale. ---- */
   --text-xs: 0.75rem;
@@ -168,6 +181,7 @@ a {
   background: var(--surface);
   border-radius: var(--radius);
   border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-sm);
 }
 
 .muted {
@@ -196,7 +210,8 @@ a {
 
 @media (hover: hover) {
   .btn:hover:not(:disabled) {
-    background: var(--hairline);
+    background: color-mix(in srgb, var(--surface-raised) 60%, var(--hairline));
+    border-color: color-mix(in srgb, var(--hairline) 70%, var(--text-muted));
   }
 }
 
@@ -209,11 +224,12 @@ a {
   background: var(--accent);
   color: var(--on-accent);
   border-color: transparent;
+  box-shadow: var(--shadow-sm);
 }
 
 @media (hover: hover) {
   .btn-primary:hover:not(:disabled) {
-    background: #d3c6f4;
+    background: color-mix(in srgb, var(--accent) 88%, #000);
   }
 }
 
@@ -226,12 +242,22 @@ a {
   min-height: var(--tap-target);
   padding: 0 var(--space-3);
   background: var(--surface-raised);
-  border: 1px solid var(--hairline);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   width: 100%;
   /* iOS Safari zooms the page when focusing an input below 16px. */
   font-size: max(16px, var(--text-base));
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+
+/* The filled box is what marks a field on paper; the border only appears on
+   focus, so a form at rest is a set of calm blocks rather than a cage. */
+.input:focus {
+  background: var(--surface);
+  border-color: var(--accent);
 }
 
 .input::placeholder {
@@ -279,4 +305,189 @@ a {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* ==========================================================================
+   Form & layout primitives
+
+   These were defined in whichever screen stylesheet first needed them
+   (.stack in grocery.css, .section-title in mealplan.css, the form classes in
+   recipes.css). Vite CSS imports are global, so that worked only as long as
+   every screen happened to be imported — a screen importing just its own
+   stylesheet inherited them by accident of load order. They live here now.
+   ========================================================================== */
+
+/* Vertical rhythm for a screen's top-level sections. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.section-title {
+  font-size: var(--text-lg);
+  margin-bottom: var(--space-3);
+}
+
+.field-label {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* Two fields side by side once there is room; stacked on a phone. */
+.form-row {
+  display: grid;
+  gap: var(--space-3);
+}
+
+@media (min-width: 640px) {
+  .form-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.form-hint {
+  font-size: var(--text-xs);
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.textarea {
+  min-height: 6rem;
+  padding: var(--space-3);
+  resize: vertical;
+  line-height: 1.5;
+}
+
+/* A square button holding a single glyph. */
+.btn-icon {
+  width: var(--tap-target);
+  padding: 0;
+  flex: none;
+}
+
+/* Numeric inputs/readouts line up digit-for-digit. */
+.input-qty {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sub-tab switch -------------------------------------------------------- */
+
+/* A two-up switch rather than a nav entry, so the phone tab bar stays at five.
+   Full width on a phone (thumb-reachable), content-width once there is room. */
+.segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--surface-raised);
+  border-radius: var(--radius);
+}
+
+@media (min-width: 640px) {
+  .segmented {
+    /* align-self, not justify-self: .segmented is a flex child of .stack (a
+       flex column), where justify-self has no effect and the switch would
+       stretch the full content width. align-self works in flex and grid alike. */
+    align-self: flex-start;
+    grid-auto-columns: minmax(7rem, auto);
+  }
+}
+
+.segment {
+  min-height: var(--tap-target);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition:
+    background 120ms ease,
+    color 120ms ease;
+}
+
+/* The selected side lifts out of a recessed track rather than filling with the
+   accent. A switch between two views is navigation, not an action, and does not
+   need to be the loudest thing on the screen. */
+.segment[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+@media (hover: hover) {
+  .segment:hover:not([aria-pressed='true']) {
+    color: var(--text-primary);
+  }
+}
+
+/* One-line add forms ---------------------------------------------------- */
+
+.inline-form {
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Name / quantity / button. Stacked on a phone: a quantity box squeezed next to
+   a name field ends up too small to tap accurately. */
+.inline-form-row {
+  display: grid;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+@media (min-width: 560px) {
+  .inline-form-row {
+    grid-template-columns: 1fr 8rem auto;
+  }
+}
+
+.inline-submit {
+  min-height: var(--tap-target);
+}
+
+/* Photo-upload cards ---------------------------------------------------- */
+
+.upload-card {
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.upload-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* The card's own heading, so it does not inherit the section margin. */
+.upload-title {
+  margin-bottom: 0;
+}
+
+/* The two sizing hooks in an .inline-form-row. They carry no rules of their own
+   below the breakpoint — the single-column grid already stacks them — and exist
+   so the row's column assignment reads from the markup. */
+.inline-grow,
+.inline-qty {
+  min-width: 0;
 }

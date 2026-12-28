@@ -20,6 +20,26 @@ Linux) and open `http://<that-ip>:5173` from a device on the same Wi-Fi.
 In Safari, **Share ▸ Add to Home Screen** installs it as an icon that opens full-screen with no
 browser chrome.
 
+### The deployed app
+
+Over Wi-Fi the LAN address above only works at home — in a shop the phone is on cellular and the
+laptop is not on the internet, which is where the deployed copy comes in:
+
+| | Local | Server |
+|---|---|---|
+| URL | `http://<LAN-IP>:5173` | `https://<name>.duckdns.org` *(fill in once provisioned)* |
+| Frontend | Vite dev server, HMR | static bundle in `/var/www/pantry`, served by host nginx |
+| Deploying a change | save the file | `git pull && ./deploy-web.sh` — **a pull alone does not update the served app** |
+| Auth | none | nginx basic auth (the app itself still has none) |
+
+Two consequences worth knowing before you touch anything there:
+
+- **The dev server must never run on the server.** `docker-compose.prod.yml` enforces that; see
+  [`../docs/deployment.md`](../docs/deployment.md) step 7.
+- **The only thing guarding your data is one htpasswd password**, because the app has no login and
+  `CURRENT_USER_ID` is hardcoded to 1 in `src/api/config.ts`. `client.ts` maps a 401/403 to
+  "Reload the page and enter the password again", which is nginx talking, never the backend.
+
 ### On Windows, where Docker runs inside WSL2
 
 Day to day this is one command and a browser — `docker compose up`, then open
@@ -88,10 +108,13 @@ The dev server proxies `/api/*` to `java-backend` (`vite.config.ts`), and nginx 
 production (`nginx.conf`). The browser therefore only ever talks to one origin.
 
 That is the point: **there is no CORS configuration anywhere in this project, and the backend needed
-no changes to serve a browser client.** `java-backend` stays bound to `127.0.0.1:8080` and is
-reached over the compose network by service name. (It did get one unrelated fix during this work —
-a USDA 400 that broke meal-plan generation; see `docs/known-issues.md`.) Keep it that way — pointing the browser straight at `:8080` would mean
-adding CORS config to the backend for no benefit.
+no changes to serve a browser client.** `java-backend` is reached over the compose network by
+service name, and its host mapping stays on loopback (`127.0.0.1:8081` → container `8080`) purely
+for direct curls. Keep it that way — pointing the browser straight at the backend port would mean
+adding CORS config for no benefit.
+
+(The backend did get one unrelated fix during this work: a USDA 400 that broke meal-plan
+generation. See `docs/known-issues.md`.)
 
 ## Layout
 
@@ -102,7 +125,7 @@ web-app/
 ├── vite.config.ts          host binding, /api proxy, polling file-watch
 ├── public/                 manifest + icons for Add to Home Screen
 └── src/
-    ├── theme.css           Pantry Dusk palette, reset, shared primitives
+    ├── theme.css           Pantry Paper palette, reset, shared primitives
     ├── format.ts           money / grams / macro display rules
     ├── api/
     │   ├── config.ts       same-origin base, single-tenant user id
@@ -113,9 +136,11 @@ web-app/
     ├── components/         Feedback: loading / error / empty / confirm
     ├── state/              activePlan: which plan the grocery list is shopping
     └── screens/
-        ├── GroceryListScreen.tsx   built
-        ├── MealPlanScreen.tsx      built
-        └── PlaceholderScreens.tsx  Pantry, Nutrition, Recipes — not built yet
+        ├── GroceryListScreen.tsx   the checklist — the screen used in a shop
+        ├── MealPlanScreen.tsx       generate / browse / swap a week's plan
+        ├── RecipesScreen.tsx        list, filter, add, edit + "cook from what I have"
+        ├── PantryScreen.tsx         inventory and the ingredient-price catalogue
+        └── NutritionScreen.tsx      the week's logs, logging, and the targets
 ```
 
 ## Responsive behaviour
@@ -153,10 +178,17 @@ These are not arbitrary UI choices — each one exists because of a backend beha
 - **`quantity` is what the recipes need, not what to buy.** Inventory subtraction is name-match-only
   with no amount reconciliation, so the figure is labelled as the recipe requirement.
 - **`costIncomplete` means the total is a floor.** Shown as "at least", never as a total.
+- **Prices are optional, so money hides itself.** With nothing priced, every cost reads "—", the
+  total is a meaningless 0.00, and a "no price on file" panel would just list every ingredient. So
+  costs, the budget line and that panel only appear once at least one item is actually priced. The
+  checklist — the part used in a shop — needs no prices at all.
 - **`missingPrices` is recomputed per response**, so adding a price and refreshing clears the entry.
   The UI says "refresh", not "rebuild" — rebuilding would cost the ticks for no reason.
-- **Receipt upload is fire-and-forget** (`202`, before OCR runs, no status endpoint). Whatever
-  builds the Pantry screen must not imply the items arrived.
+- **Receipt upload is fire-and-forget** (`202`, before OCR runs, no status endpoint), so the
+  Pantry screen's confirmation says it was *accepted* and that there is nothing to check on —
+  never that it worked. The shelf-label upload (`/api/prices/from-photo`) is the opposite: it is
+  synchronous, so that one does confirm a saved price, and shows the raw OCR text for correcting
+  a misread.
 
 ## Conventions
 
@@ -173,17 +205,23 @@ These are not arbitrary UI choices — each one exists because of a backend beha
 
 ## Still to build
 
-Each has its API-client function already written and typed:
+Every screen in the nav is now real; what is left is behaviour rather than blank screens.
 
-| Screen | Needs |
-|---|---|
-| Pantry | `getInventory`, `addInventoryItem`, `uploadReceipt` (file input — no camera API needed) |
-| Nutrition | `getNutritionCalendar`, `logMeal`, `logRecipe` |
-| Recipes | `searchRecipes` (optionally `rankBy: 'mealHistory'`), `getRecipes`, `createRecipe` |
-| Prices | `getPrices`, `addPrice`, `addPriceFromPhoto` — reachable from the grocery list's missing-prices panel |
-
-One open question, inherited from the iOS models: `InventoryItem.receipt` is typed as a nested
-object because Jackson walks the lazy association, but that was never checked against a live
-payload. Verify it when the Pantry screen gets built.
+- **No offline support.** Each tick needs the backend reachable. A dropped connection mid-shop
+  rolls the tick back instead of queueing it — `localStorage` mirroring was considered and not
+  built, and it is the most valuable thing left for the shop case.
+- **No frontend tests.** `npm run typecheck` in CI is the only automated check. Because the DTO
+  types are hand-maintained against the Java records, a renamed Java field does surface as a type
+  error — but nothing verifies rendering or the optimistic-toggle logic.
+- **No login.** There is no auth anywhere in the project; a deployment is guarded only by nginx
+  basic auth, and everyone sharing the password shares one account's data. The header would attach
+  at the `TODO(auth)` choke point in `client.ts`.
+- **Regenerating a grocery list still loses every tick** — guarded by a confirmation, but the
+  underlying delete-then-insert is unchanged. A backend fix that carried ticks across by item name
+  would let the UI drop the warning.
+- **`InventoryItem.receipt` is still unverified against a live payload.** It is typed as a nested
+  object on the assumption Jackson walks the lazy association. `PantryScreen` reads only whether it
+  is present ("from a receipt"), so the screen is correct either way — but the type is still a
+  guess.
 
 See `../docs/backend-api.md` for the full endpoint reference.

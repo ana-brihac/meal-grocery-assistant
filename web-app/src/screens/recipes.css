@@ -1,0 +1,184 @@
+.recipe-count {
+  font-size: var(--text-sm);
+  margin-top: calc(var(--space-2) * -1);
+}
+
+.recipe-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.recipe-card {
+  padding: var(--space-3) var(--space-4);
+}
+
+.recipe-card-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* The title is the disclosure control, so the whole row is a comfortable target. */
+.recipe-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: var(--tap-target);
+  text-align: left;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.recipe-sub {
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.recipe-body {
+  padding-top: var(--space-3);
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--hairline);
+}
+
+.ingredient-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.ingredient-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.recipe-instructions {
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+}
+
+/* Form --------------------------------------------------------------- */
+
+.recipe-form {
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.ingredients-fieldset {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ingredient-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+/* Name grows, amount is fixed, remove button is square. On a narrow phone the
+   name takes its own line so neither field becomes unusably small. */
+.ingredient-input-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2);
+}
+
+.ingredient-input-row .input:first-child {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 480px) {
+  .ingredient-input-row {
+    grid-template-columns: 1fr 7rem auto;
+  }
+  .ingredient-input-row .input:first-child {
+    grid-column: auto;
+  }
+}
+
+
+/* "Cook from what I have" ------------------------------------------------ */
+
+.search-input-row {
+  display: grid;
+  gap: var(--space-2);
+  align-items: end;
+}
+
+@media (min-width: 560px) {
+  .search-input-row {
+    grid-template-columns: 1fr auto auto;
+  }
+}
+
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+/* The whole chip removes itself, so it is sized as a real tap target rather
+   than relying on a tiny ✕ glyph. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap-target);
+  padding: 0 var(--space-3);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  border: 1px solid var(--hairline);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+@media (hover: hover) {
+  .chip:hover {
+    color: var(--danger);
+    border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+  }
+}
+
+.rank-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.rank-toggle input {
+  /* Aligns the box with the first line of the label rather than its centre. */
+  margin-top: 0.3rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--accent);
+  flex: none;
+}
+
+.rank-toggle > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rank-hint {
+  font-weight: 400;
+}

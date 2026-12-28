@@ -161,7 +161,9 @@ export function MealPlanScreen() {
                         {titleCase(plan.status)}
                       </span>
                       <span className="muted">
-                        {plan.slots.length} slots · {formatMoney(plan.totalEstimatedCost)}
+                        {plan.slots.length} slots
+                        {/* Omit a 0.00 that only means "nothing is priced yet". */}
+                        {!!plan.totalEstimatedCost && ` · ${formatMoney(plan.totalEstimatedCost)}`}
                       </span>
                     </span>
                   </button>
@@ -184,6 +186,11 @@ function PlanDetail({ plan, onShop }: { plan: MealPlanResponse; onShop: () => vo
   const overBudget =
     budget !== null && plan.totalEstimatedCost !== null && plan.totalEstimatedCost > budget
 
+  // With no ingredient prices on file the cost is a flat 0 and the budget line
+  // is noise pretending to be information. Show money only once something has
+  // actually been costed — the plan is useful without it.
+  const anyCosted = plan.slots.some((slot) => slot.costComplete)
+
   return (
     <section className="card plan-detail">
       <header className="plan-detail-header">
@@ -192,12 +199,18 @@ function PlanDetail({ plan, onShop }: { plan: MealPlanResponse; onShop: () => vo
             {plan.weekStartDate ? `Week of ${formatLongDate(plan.weekStartDate)}` : 'Selected plan'}
           </h2>
           <p className="muted">
-            <span className={overBudget ? 'over-budget' : undefined}>
-              {plan.costIncomplete && 'at least '}
-              {formatMoney(plan.totalEstimatedCost)}
-            </span>
-            {budget !== null && <> of {formatMoney(budget)} budget</>}
-            {plan.costIncomplete && ' · some ingredients have no price on file'}
+            {plan.slots.length} meals across {days.length} days
+            {anyCosted && (
+              <>
+                {' · '}
+                <span className={overBudget ? 'over-budget' : undefined}>
+                  {plan.costIncomplete && 'at least '}
+                  {formatMoney(plan.totalEstimatedCost)}
+                </span>
+                {budget !== null && <> of {formatMoney(budget)} budget</>}
+                {plan.costIncomplete && ' · some ingredients have no price on file'}
+              </>
+            )}
           </p>
         </div>
         <button type="button" className="btn btn-primary" onClick={onShop}>

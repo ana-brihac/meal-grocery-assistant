@@ -23,15 +23,21 @@
 
 ## Open — web-app
 
-- **Three screens are placeholders**: Pantry, Nutrition, Recipes. Every API-client function they
-  need is already written and typed; this is UI work, not plumbing.
+- ~~**Two screens are placeholders**~~ — Pantry and Nutrition are built (2026-12-26), along with
+  the ingredient-price UI and the preferences/targets editor. Every tab in the nav now reaches a
+  real screen.
+- ~~**Recipe search by ingredients has no UI**~~ — `RecipesScreen` has a second mode,
+  "Cook from what I have" (2026-12-26), covering `GET /api/recipes/search` including
+  `rankBy=mealHistory`.
 - **No frontend tests.** `tsc --noEmit` in CI is the only automated check. The DTO types are
   hand-maintained against the Java records, so a renamed Java field is caught as a type error — but
   nothing verifies rendering or the optimistic-toggle logic.
 - **`InventoryItem.receipt` is still unverified against a live payload.** It is typed as a nested
   object on the assumption that Jackson walks the lazy association (no
-  `jackson-datatype-hibernate`, open-in-view on). Inherited untested from the iOS models; confirm
-  when the Pantry screen is built.
+  `jackson-datatype-hibernate`, open-in-view on). Inherited untested from the iOS models. The
+  Pantry screen is built now but deliberately reads only whether the field is *present* (to label
+  a row "from a receipt"), so the screen is correct whatever shape Jackson actually produces — the
+  type is still a guess, and anything that reads `receipt.storeName` needs to check first.
 - **Regenerating a grocery list still destroys `purchased` ticks** — the UI guards it behind a
   confirmation, but the underlying delete-then-insert is unchanged (see the grocery-list section
   below). A backend fix that carried ticks across a regenerate by item name would let the UI drop
@@ -39,12 +45,35 @@
 - **Money is a float on the client.** Java `BigDecimal` arrives as a JSON number and lands in a
   JS `number`; `formatMoney` rounds at display time. Fine for estimates, not for anything that
   needs exact arithmetic.
-- **The Vite dev server is what `docker compose` runs**, including on a server if someone copies the
-  compose file up unchanged. It binds `0.0.0.0:5173` and is a development tool — `docs/deployment.md`
-  covers serving the static build behind nginx instead, but nothing enforces that.
+- **The Vite dev server is still what a bare `docker compose up` runs**, which is correct locally
+  and wrong on a server — it binds `0.0.0.0:5173` and bypasses nginx, and therefore TLS and the
+  basic-auth password. `docker-compose.prod.yml` now enforces this rather than leaving it to a
+  warning: it parks `web-app` behind an unreachable profile and un-publishes the Postgres port, and
+  the VM's `.env` sets `COMPOSE_FILE` so a bare `docker compose up -d` picks it up. **The base file
+  is still the unsafe one**, so the overlay has to be in effect on every server — `docker compose
+  config --services` must not list `web-app` (see `docs/deployment.md` step 7).
 - **No offline support.** The checklist needs the backend reachable for every tick. A dropped
   connection mid-shop rolls the tick back rather than queueing it; `localStorage` mirroring was
   considered and not built.
+
+## Open — the public deployment
+
+- **There is no authentication in the app at all.** No Spring Security in `java-backend`, every
+  endpoint open, and `CURRENT_USER_ID` hardcoded to 1 in `web-app/src/api/config.ts`. The deployed
+  stack is guarded only by **nginx basic auth** (`docs/deployment.md` step 8), which means: one
+  shared password is the whole security boundary, and everyone who has it shares one account's
+  data. `client.ts` maps 401/403 to a readable "enter the password again" message, but there is no
+  login UI and no per-user anything. Real auth is Spring Security + a users table + a login screen,
+  with the header attached at the `TODO(auth)` choke point in `client.ts`.
+- **A leaked credential to clean up:** the local clone's `.git/config` had a GitHub PAT embedded in
+  the remote URL (`https://user:TOKEN@github.com/...`), which is plaintext and travels with every
+  clone. Rotate it and use a read-only deploy key on the VM.
+- **Frontend deploys are a separate manual step.** `git pull` does not update the served app —
+  `./deploy-web.sh` rebuilds the bundle and copies it into `/var/www/pantry`. Forgetting it means
+  the backend moves on while the phone keeps running the old client, with no warning that the two
+  disagree.
+- **The nutrition cache starts empty on a fresh volume**, so the first meal-plan generation does a
+  USDA lookup per ingredient and is slow — that is what nginx's `proxy_read_timeout 120s` is for.
 
 ## Open — running it on Windows + WSL2
 

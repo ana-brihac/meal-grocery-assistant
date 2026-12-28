@@ -58,6 +58,7 @@ export interface ProblemDetail {
 export type ApiErrorKind =
   | 'notFound' // 404 — unknown plan / recipe / slot / grocery-list item
   | 'badRequest' // 400 — validation, unreadable upload, bad pricingMode
+  | 'unauthorized' // 401/403 — the deployment's basic-auth password lapsed
   | 'upstream' // 502 — USDA 5xx or rate limit, via NutritionApiException
   | 'server' // 500 and other 5xx
   | 'unexpectedStatus' // any other non-2xx
@@ -119,6 +120,19 @@ async function toApiError(response: Response): Promise<ApiError> {
       return new ApiError(
         'badRequest',
         problemMessage(problem, 'The request was rejected.'),
+        status,
+        problem,
+      )
+    // The backend itself has no auth — nothing in java-backend ever returns
+    // these. On the deployed stack they come from nginx's basic auth
+    // (docs/deployment.md step 8), whose cached credentials the browser drops
+    // when the session ends. Without this arm it reads "Unexpected response
+    // (HTTP 401)", which is a baffling thing to hit mid-shop.
+    case 401:
+    case 403:
+      return new ApiError(
+        'unauthorized',
+        problemMessage(problem, 'Reload the page and enter the password again.'),
         status,
         problem,
       )

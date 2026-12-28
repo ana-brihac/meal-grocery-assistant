@@ -2,11 +2,9 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './layout/AppShell'
 import { GroceryListScreen } from './screens/GroceryListScreen'
 import { MealPlanScreen } from './screens/MealPlanScreen'
-import {
-  InventoryScreen,
-  NutritionScreen,
-  RecipesScreen,
-} from './screens/PlaceholderScreens'
+import { RecipesScreen } from './screens/RecipesScreen'
+import { PantryScreen } from './screens/PantryScreen'
+import { NutritionScreen } from './screens/NutritionScreen'
 
 export function App() {
   return (
@@ -17,7 +15,7 @@ export function App() {
         <Route index element={<Navigate to="/grocery" replace />} />
         <Route path="/grocery" element={<GroceryListScreen />} />
         <Route path="/plan" element={<MealPlanScreen />} />
-        <Route path="/inventory" element={<InventoryScreen />} />
+        <Route path="/inventory" element={<PantryScreen />} />
         <Route path="/nutrition" element={<NutritionScreen />} />
         <Route path="/recipes" element={<RecipesScreen />} />
         <Route path="*" element={<Navigate to="/grocery" replace />} />

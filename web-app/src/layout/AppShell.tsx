@@ -2,10 +2,14 @@ import { NavLink, Outlet } from 'react-router-dom'
 import './shell.css'
 
 // The five destinations, ported from the iOS client's tab order.
-// `end` is only needed on the index route so "/" doesn't stay highlighted.
+//
+// `short` is the phone tab bar's label. Five tabs across a 320px screen leave
+// about 64px each, and "Meal Plan" wraps onto a second line at that width —
+// which breaks the fixed tab-bar height and makes one tab taller than its
+// neighbours. Only the labels that need shortening have a `short`.
 const TABS = [
   { to: '/grocery', label: 'Grocery', icon: ChecklistIcon },
-  { to: '/plan', label: 'Meal Plan', icon: CalendarIcon },
+  { to: '/plan', label: 'Meal Plan', short: 'Plan', icon: CalendarIcon },
   { to: '/inventory', label: 'Pantry', icon: BoxIcon },
   { to: '/nutrition', label: 'Nutrition', icon: ChartIcon },
   { to: '/recipes', label: 'Recipes', icon: BookIcon },
@@ -20,11 +24,19 @@ export function AppShell() {
           <span className="nav-brand-full">Pantry</span>
         </div>
         <ul className="nav-list">
-          {TABS.map(({ to, label, icon: Icon }) => (
+          {TABS.map(({ to, label, short, icon: Icon }) => (
             <li key={to} style={{ display: 'contents' }}>
-              <NavLink to={to} className="nav-link">
+              {/* The full label is always in the accessible name; only the
+                  visible text swaps, and only where a `short` exists. */}
+              <NavLink to={to} className="nav-link" aria-label={label}>
                 <Icon />
-                <span>{label}</span>
+                {/* Short first, so the phone rule can hide the full label with
+                    a plain sibling combinator instead of :has(). Only one of the
+                    two is ever displayed. */}
+                <span aria-hidden="true" className="nav-label">
+                  {short && <span className="nav-label-short">{short}</span>}
+                  <span className="nav-label-full">{label}</span>
+                </span>
               </NavLink>
             </li>
           ))}
